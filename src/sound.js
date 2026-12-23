@@ -27,6 +27,7 @@ const SOUNDS = {
   sell: () => tone(450, 220, 0.18, 0.1),
   leak: () => tone(220, 60, 0.45, 0.18, 'square'),
   wave: e => (e.boss ? [70, 66, 55] : [110, 147]).forEach((f, i) => tone(f, f * 0.98, 0.5, 0.16, 'sawtooth', i * 0.28)),
+  payout: () => { tone(880, 880, 0.07, 0.07); tone(1320, 1320, 0.16, 0.07, 'triangle', 0.06); },
   summon: () => tone(60, 140, 0.5, 0.14, 'sawtooth'),
   clear: () => [392, 523].forEach((f, i) => tone(f, f, 0.2, 0.1, 'triangle', i * 0.12)),
   won: () => [392, 523, 659, 784].forEach((f, i) => tone(f, f, 0.35, 0.12, 'triangle', i * 0.15)),

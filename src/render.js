@@ -67,6 +67,7 @@ export class Renderer {
     if (e.type === 'build' || e.type === 'sell') add({ kind: 'dust', life: 0.45, x: e.x, y: e.y });
     if (e.type === 'summon') add({ kind: 'ring', life: 0.7, x: e.x, y: e.y });
     if (e.type === 'leak') add({ kind: 'text', life: 1.2, x: e.x, y: e.y - 18, text: `−${e.lives}`, color: '#ff8d7a' });
+    if (e.type === 'payout') add({ kind: 'text', life: 1.4, x: e.x, y: e.y - 16, text: `+${e.amount}`, color: '#ffe08a' });
     if (e.type === 'kill') {
       add({ kind: 'text', life: 0.9, x: e.x, y: e.y - 10, text: `+${e.bounty}`, color: '#ffe08a' });
       this.stains.push({ x: e.x, y: e.y, r: e.radius, seed: Math.random() * 1000, t: 0 });
@@ -126,7 +127,7 @@ export class Renderer {
     const pulse = 0.5 + 0.5 * Math.sin(this.clock * 3.2);
     for (const s of this.map.spots) {
       if (game.towers.has(s.id)) continue;
-      const ready = ui.armed ? game.fits(s.id, ui.armed) : !s.roof && game.phase === 'ready' && !game.towers.size;
+      const ready = ui.armed ? game.fits(s.id, ui.armed) : s.site === 'ground' && game.phase === 'ready' && !game.towers.size;
       if (!ready && s.id !== ui.hover) continue;
       c.strokeStyle = `rgba(255,233,168,${ready ? 0.45 + pulse * 0.5 : 0.9})`;
       c.lineWidth = 2.5;
@@ -137,7 +138,7 @@ export class Renderer {
     const tower = game.towers.get(at.id);
     const wanted = ui.preview || ui.armed;
     const type = tower ? tower.type : game.fits(at.id, wanted) ? wanted : null;
-    if (type) {
+    if (type && TOWERS[type].levels[0].range) {
       const from = tower?.drone ?? at, r = TOWERS[type].levels[tower ? tower.level : 0].range;
       c.fillStyle = 'rgba(255,240,200,.13)'; c.strokeStyle = 'rgba(255,240,200,.75)'; c.lineWidth = 1.5;
       c.beginPath(); c.arc(from.x, from.y, r, 0, TAU); c.fill(); c.stroke();
@@ -255,7 +256,7 @@ function paintScenery(c, map) {
 
   // Tower spots: a paved square
   for (const s of map.spots) {
-    if (s.roof) continue;
+    if (s.site !== 'ground') continue;
     box(c, s.x - 18, s.y - 16, 42, 42, SHADOW, 8);
     box(c, s.x - 21, s.y - 21, 42, 42, '#6f6a66', 8);
     box(c, s.x - 20, s.y - 21, 40, 39, '#aaa297', 7);
@@ -264,6 +265,8 @@ function paintScenery(c, map) {
     c.moveTo(s.x + 6, s.y - 4); c.lineTo(s.x + 6, s.y + 18); c.stroke();
     c.fillStyle = 'rgba(255,248,226,.35)'; c.fillRect(s.x - 16, s.y - 19, 32, 1.8);
   }
+
+  for (const s of map.spots) if (s.site === 'gold') goldPatch(c, s.x, s.y, r);
 
   // Flat land gets a few flowers and pebbles so that it does not read as empty
   each((t, x, y) => {
@@ -283,6 +286,22 @@ function paintScenery(c, map) {
     for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (get(i + a, j + b) === PATH) { ox -= a * 5; oy -= b * 5; }
     tree(c, x + ox + (r() - 0.5) * 8, y + oy + (r() - 0.5) * 8, 17 + r() * 6, r);
   });
+}
+
+// Bare earth with gold showing through, where a mine can go.
+function goldPatch(c, x, y, r) {
+  const lump = (n, reach, size, fill) => { for (let i = 0; i < n; i++) disc(c, x + Math.cos(i * TAU / n) * reach, y + Math.sin(i * TAU / n) * reach, size + r() * 3, fill); };
+  lump(9, 13, 8, '#6b5a34'); disc(c, x, y, 17, '#6b5a34');
+  lump(8, 11, 7, '#8d7443'); disc(c, x, y, 14, '#8d7443');
+  for (const [a, b, s] of [[-9, -7, 5], [6, -10, 4], [10, 4, 5.5], [-3, 3, 6.5], [-12, 8, 3.5], [3, 13, 4]]) {
+    const turn = r() * 6;
+    const nugget = (ox, oy, m, fill) => {
+      c.fillStyle = fill; c.beginPath();
+      for (let i = 0; i < 6; i++) c.lineTo(x + a + ox + Math.cos(turn + i * TAU / 6) * s * m * (i % 2 ? 1 : 0.8), y + b + oy + Math.sin(turn + i * TAU / 6) * s * m);
+      c.fill();
+    };
+    nugget(2, 2.5, 1, SHADOW); nugget(0, 0, 1, '#c8901f'); nugget(-0.6, -0.8, 0.72, '#f5c33b'); nugget(-1.2, -1.6, 0.3, '#fff0a8');
+  }
 }
 
 function tree(c, x, y, s, r) {
@@ -373,7 +392,7 @@ function farmhouse(c, x, y) {
 
 // Two flat patches in the shingles show where drone pads can go.
 function roofSpots(c, spots) {
-  for (const s of spots) if (s.roof) {
+  for (const s of spots) if (s.site === 'roof') {
     box(c, s.x - 20, s.y - 20, 40, 40, '#4a1a14', 5); box(c, s.x - 17, s.y - 17, 34, 34, '#7a4a36', 3);
     c.strokeStyle = '#5c3426'; c.lineWidth = 1.5;
     for (const i of [-8.5, 0, 8.5]) { c.beginPath(); c.moveTo(s.x - 17, s.y + i); c.lineTo(s.x + 17, s.y + i); c.stroke(); }
@@ -465,6 +484,17 @@ export function drawTower(c, t) {
     c.beginPath(); c.arc(0, -1, 13, 0, TAU); c.stroke();
     for (const [a, b] of [[-15, -15], [15, -15], [-15, 14], [15, 14]]) disc(c, a, b, 1.8, L ? '#ff8d7a' : '#c9d2d2');
     if (!t.drone) drawDrone(c, { x: 0, y: -1, angle: t.angle, flying: false }, L, 0);
+  } else if (t.type === 'mine') {
+    // a timbered shaft with a loaded cart on its rails
+    box(c, -15, -15, 38, 38, SHADOW, 4);
+    box(c, -19, -19, 38, 38, '#6f5236', 4); box(c, -17, -18, 34, 34, '#94714a', 3); box(c, -12, -13, 24, 24, '#17110f', 2);
+    for (const i of [-6, 1, 8]) box(c, -9, i, 18, 2.4, '#5d4630');
+    box(c, -6.5, -13, 2, 30, '#a5a1a6'); box(c, 4.5, -13, 2, 30, '#a5a1a6');
+    for (const [a, b] of [[-19, -19], [12, -19], [-19, 12], [12, 12]]) box(c, a, b, 7, 7, L ? '#c9c2b4' : '#4e3926', 1);
+    c.translate(0, -2 + kick);
+    box(c, -9, -8, 18, 17, '#3a4148', 3); box(c, -7, -6, 14, 13, '#23282c', 2);
+    for (const [a, b, s] of [[-3, -2, 4.5], [3, 0, 4.5], [-2, 4, 3.6], [3, -4, 3]].slice(0, 2 + L)) { disc(c, a, b, s, '#c8901f'); disc(c, a - 0.7, b - 0.9, s * 0.65, '#f5c33b'); }
+    c.translate(0, 2 - kick);
   } else if (t.type === 'mortar') {
     disc(c, 4, 5, 18, SHADOW);
     for (let i = 0; i < 9; i++) { // ring of sandbags

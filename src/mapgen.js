@@ -2,7 +2,7 @@
 // grown from the level's seed. The same seed always gives the same map.
 import { TILE } from './config.js';
 
-export const FLAT = 0, PATH = 1, SPOT = 2, BUILDING = 3, TREE = 4, WATER = 5, ROCK = 6, GRAVE = 7;
+export const FLAT = 0, PATH = 1, SPOT = 2, BUILDING = 3, TREE = 4, WATER = 5, ROCK = 6, GRAVE = 7, GOLD = 8;
 
 // Where the two drone pads fit on the farmhouse roof, measured from the end of the path.
 const ROOF = [[38, -31], [38, 31]];
@@ -98,6 +98,23 @@ export function generateMap(level) {
     set(c, r, SPOT);
   }
 
+  // Gold patches: off the path, inside the edge, and as spread out as the map allows.
+  const digs = [], dice = rng(level.seed + 1);
+  const quiet = [];
+  for (let r = 1; r < rows - 1; r++) {
+    for (let c = 1; c < cols - 1; c++) {
+      const beside = [-1, 0, 1].some(y => [-1, 0, 1].some(x => [PATH, BUILDING].includes(get(c + x, r + y))));
+      if (get(c, r) === FLAT && !beside) quiet.push({ at: [c, r], order: dice() });
+    }
+  }
+  quiet.sort((a, b) => a.order - b.order);
+  for (let gap = 7; digs.length < level.gold && gap >= 1; gap--) {
+    for (const { at } of quiet) {
+      if (digs.length < level.gold && digs.every(d => Math.hypot(d[0] - at[0], d[1] - at[1]) >= gap)) digs.push(at);
+    }
+  }
+  for (const [c, r] of digs) set(c, r, GOLD);
+
   // Terrain: the wettest tiles become ponds, the most wooded become trees, the rest stays flat.
   const nearPath = (c, r) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([x, y]) => get(c + x, r + y) === PATH);
   const free = () => {
@@ -125,8 +142,9 @@ export function generateMap(level) {
 
   const end = centre(path[path.length - 1]);
   const places = [
-    ...spots.map(s => ({ ...centre(s), roof: false })),
-    ...ROOF.map(([x, y]) => ({ x: end.x + x, y: end.y + y, roof: true })),
+    ...spots.map(s => ({ ...centre(s), site: 'ground' })),
+    ...ROOF.map(([x, y]) => ({ x: end.x + x, y: end.y + y, site: 'roof' })),
+    ...digs.map(d => ({ ...centre(d), site: 'gold' })),
   ];
   return {
     level, cols, rows, tiles, get,

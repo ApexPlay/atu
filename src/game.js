@@ -56,6 +56,7 @@ export class Game {
     this.queue = wave.groups
       .flatMap(g => Array.from({ length: g.count }, (_, i) => ({ type: g.type, hp: (wave.toughness ?? 1) * this.difficulty.health, at: this.time + (g.delay || 0) + i * g.gap })))
       .sort((a, b) => a.at - b.at);
+    this.half = Math.floor(this.queue.length / 2); // the mines pay once this many are left to come
     this.phase = 'wave';
     this.emit('wave', { number: this.wave, boss: !!wave.boss });
     return true;
@@ -66,8 +67,8 @@ export class Game {
   upgradeCost(tower) { return TOWERS[tower.type].levels[tower.level + 1]?.cost ?? null; }
   sellValue(tower) { return Math.floor(tower.spent * SELL_RATE); }
 
-  // Drone pads go on the roof and nowhere else; every other tower goes on the ground.
-  fits(spotId, type) { return !!TOWERS[type] && this.map.spots[spotId]?.roof === !!TOWERS[type].roof; }
+  // Towers go on the paved spots, drone pads on the roof and mines on the gold patches.
+  fits(spotId, type) { return !!TOWERS[type] && this.map.spots[spotId]?.site === TOWERS[type].site; }
 
   build(spotId, type) {
     const spot = this.map.spots[spotId], cost = TOWERS[type] && this.placeCost(type);
@@ -76,7 +77,7 @@ export class Game {
     const tower = { spotId, type, level: 0, spent: cost, x: spot.x, y: spot.y, angle: -Math.PI / 2, cooldown: 0, recoil: 0 };
     if (type === 'drone') tower.drone = { x: spot.x, y: spot.y, vx: 0, vy: 0, angle: -Math.PI / 2, target: null, flying: false };
     this.towers.set(spotId, tower);
-    this.placed++;
+    if (type !== 'mine') this.placed++;
     this.emit('build', { x: spot.x, y: spot.y });
     return true;
   }
@@ -119,6 +120,10 @@ export class Game {
     while (this.queue.length && this.queue[0].at <= this.time) {
       const z = this.queue.shift();
       this.spawn(z.type, 0, z.hp);
+    }
+    if (this.phase === 'wave' && this.half !== null && this.queue.length <= this.half) {
+      this.half = null;
+      this.payMines();
     }
     this.moveEnemies(dt);
     if (this.over) return;
@@ -190,6 +195,7 @@ export class Game {
 
   runTower(t, dt) {
     if (t.drone) { this.runDrone(t, dt); return; }
+    if (t.type === 'mine') { t.recoil = Math.max(0, t.recoil - dt * 1.5); return; }
     const s = this.stats(t);
     t.cooldown -= dt;
     t.recoil = Math.max(0, t.recoil - dt * 6);
@@ -244,7 +250,18 @@ export class Game {
     this.emit('kill', { x: e.x, y: e.y, enemy: e.type, bounty: e.bounty, radius: e.radius });
   }
 
+  payMines() {
+    for (const t of this.towers.values()) {
+      if (t.type !== 'mine') continue;
+      const { pay } = this.stats(t);
+      this.earn(pay);
+      t.recoil = 1;
+      this.emit('payout', { x: t.x, y: t.y, amount: pay });
+    }
+  }
+
   endWave() {
+    this.payMines();
     if (this.wave === this.waves.length) {
       this.phase = 'won';
       this.emit('won');

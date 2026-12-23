@@ -15,6 +15,9 @@ export default {
     [12, 6], [13, 2], [13, 4], [15, 5], [17, 6], [14, 8],
   ],
 
+  // How many gold patches to scatter for gold mines. The seed decides where.
+  gold: 4,
+
   // How much of the free land becomes terrain, 0 to 1.
   terrain: { trees: 0.38, water: 0.07, rocks: 0.07, graves: 7 },
 

@@ -76,7 +76,7 @@ nav { display: flex; gap: 8px; }
 #endList b { color: var(--gold); font-variant-numeric: tabular-nums; }
 
 footer { display: grid; grid-template-columns: minmax(0, 1fr) 230px; gap: 10px 16px; padding: 10px 16px 14px; align-items: center; }
-#shop { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+#shop { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
 #shop button { display: flex; align-items: center; gap: 8px; text-align: left; padding: 6px 10px 6px 6px; min-height: 68px; background: var(--panel); }
 #shop button:hover { background: var(--raised); }
 #shop button[aria-pressed=true] { background: var(--raised); box-shadow: 0 0 0 3px var(--gold); }
@@ -99,8 +99,14 @@ footer { display: grid; grid-template-columns: minmax(0, 1fr) 230px; gap: 10px 1
 #livesBox.hit { animation: hit .5s; }
 @keyframes hit { 30% { background: var(--blood); box-shadow: 0 0 0 6px var(--blood); } }
 
-@media (max-width: 1000px) {
+@media (max-width: 1500px) {
   #shop small { display: none; }
+}
+@media (max-width: 1000px) {
+  #shop { gap: 8px; }
+  #shop button { display: grid; justify-items: center; align-content: center; gap: 1px; padding: 4px 2px; text-align: center; }
+  #shop b { font-size: 17px; }
+  #shop i { font-size: 18px; line-height: 1; }
 }
 @media (max-width: 760px) {
   header { padding: 6px 12px; gap: 6px 14px; }
@@ -111,8 +117,6 @@ footer { display: grid; grid-template-columns: minmax(0, 1fr) 230px; gap: 10px 1
   nav { gap: 6px; }
   nav button { padding: 6px 9px; }
   footer { grid-template-columns: minmax(0, 1fr); padding: 8px 12px 10px; }
-  #shop { gap: 8px; }
-  #shop button { min-height: 58px; padding: 4px 8px 4px 4px; }
   #shop canvas { width: 38px; height: 38px; }
   #call { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: center; text-align: left; }
   #hint { margin: 0; }
@@ -124,9 +128,8 @@ footer { display: grid; grid-template-columns: minmax(0, 1fr) 230px; gap: 10px 1
   dd { font-size: 20px; }
   nav { width: 100%; }
   nav button { flex: 1; min-height: 44px; padding: 4px; }
-  #shop button { display: grid; justify-items: center; align-content: center; gap: 1px; padding: 4px 2px; text-align: center; }
-  #shop b { font-size: 16px; }
-  #shop i { font-size: 18px; line-height: 1; }
+  #shop { gap: 6px; }
+  #shop b { font-size: 14.5px; }
   #shop canvas { width: 30px; height: 30px; }
   #detail { flex-wrap: wrap; }
   #detail p { flex: 1 0 100%; }
@@ -136,9 +139,9 @@ footer { display: grid; grid-template-columns: minmax(0, 1fr) 230px; gap: 10px 1
   h1 { font-size: 22px; }
   header, footer { padding-block: 4px; }
   #hint, #shop small { display: none; }
-  #shop button { padding: 4px 8px 4px 4px; min-height: 56px; gap: 5px; }
-  #shop canvas { width: 32px; height: 32px; }
-  #shop b { font-size: 16px; }
+  #shop button { display: flex; padding: 4px 6px 4px 3px; min-height: 54px; gap: 4px; text-align: left; }
+  #shop canvas { width: 26px; height: 26px; }
+  #shop b { font-size: 15px; }
   #shop i { font-size: 18px; }
   #end { padding: 10px 16px; }
   #end h2 { font-size: 28px; }

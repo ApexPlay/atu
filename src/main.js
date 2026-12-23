@@ -58,9 +58,15 @@ function banner(text, big) {
 
 const text = (id, v) => { if ($(id).textContent !== String(v)) $(id).textContent = v; };
 
-const placeFor = type => (TOWERS[type].roof ? 'a space on the farmhouse roof' : 'a paved spot');
+const SITES = {
+  ground: { pick: 'a paved spot', empty: 'Pick a tower to build here.' },
+  roof: { pick: 'a space on the farmhouse roof', empty: 'Only a drone pad fits up here.' },
+  gold: { pick: 'a gold patch', empty: 'Only a gold mine fits here.' },
+};
+const placeFor = type => SITES[TOWERS[type].site].pick;
 
 function describe(stats) {
+  if (stats.pay) return `pays ${stats.pay} gold twice per wave`;
   const bits = [`${stats.damage} damage`, `${+stats.rate.toFixed(2)} shots/s`, `${stats.range} range`];
   if (stats.fly) bits.push('flies anywhere');
   if (stats.slow) bits.push(`slows by ${Math.round((1 - stats.slow) * 100)}%`);
@@ -98,7 +104,10 @@ function refresh() {
   }
 
   const next = game.waves[game.wave];
-  if (game.phase === 'ready') text('hint', ui.armed ? `Now pick ${placeFor(ui.armed)}.` : ui.selected !== null && !tower ? (game.map.spots[ui.selected].roof ? 'Only a drone pad fits up here.' : 'Pick a tower to build here.') : 'Pick a paved spot, then a tower.');
+  const show = ui.armed || ui.preview, spot = game.map.spots[ui.selected];
+  if (show && !tower && !game.over) text('hint', `${TOWERS[show].blurb}. ${ui.armed ? 'Now pick' : 'Goes on'} ${placeFor(show)}.`);
+  else if (spot && !tower && !game.over) text('hint', SITES[spot.site].empty);
+  else if (game.phase === 'ready') text('hint', 'Pick a paved spot, then a tower.');
   else if (game.phase === 'wave') text('hint', `${game.enemies.length + game.queue.length} zombies left in this wave.`);
   else if (game.phase === 'break') text('hint', `Next: ${waveSummary(next)}.`);
   else text('hint', game.phase === 'won' ? 'Every wave beaten.' : 'The zombies got in.');
@@ -119,7 +128,7 @@ function refresh() {
 for (const [i, type] of types.entries()) {
   const t = TOWERS[type], b = document.createElement('button');
   b.dataset.type = type;
-  b.title = `${t.blurb}. ${describe(t.levels[0])}.${t.roof ? ' Two at most, on the farmhouse roof.' : ''} Key ${i + 1}`;
+  b.title = `${t.blurb}. ${describe(t.levels[0])}. Goes on ${placeFor(type)}. Key ${i + 1}`;
   const icon = document.createElement('canvas');
   icon.width = icon.height = 96;
   const c = icon.getContext('2d');

@@ -16,11 +16,13 @@ export const DIFFICULTIES = {
   nightmare: { name: 'Nightmare', waves: 21, cost: 1.3, health: 1.15, speed: 1.1, extra: 20 },
 };
 
+// `site` is where a tower fits: 'ground' (the paved spots), 'roof' or 'gold' (the gold patches).
 // Each tower has three levels. `cost` on level 1 is the build price, then the upgrade price.
 export const TOWERS = {
   gunner: {
     name: 'Gunner',
     blurb: 'Fast shots at one zombie',
+    site: 'ground',
     levels: [
       { cost: 60, range: 125, damage: 9, rate: 2.2 },
       { cost: 55, range: 140, damage: 15, rate: 2.6 },
@@ -30,6 +32,7 @@ export const TOWERS = {
   mortar: {
     name: 'Mortar',
     blurb: 'Slow shells that hit a crowd',
+    site: 'ground',
     levels: [
       { cost: 100, range: 165, damage: 32, rate: 0.55, splash: 46 },
       { cost: 90, range: 180, damage: 54, rate: 0.6, splash: 52 },
@@ -39,6 +42,7 @@ export const TOWERS = {
   tar: {
     name: 'Tar thrower',
     blurb: 'Sticky tar that slows them down',
+    site: 'ground',
     levels: [
       { cost: 75, range: 110, damage: 4, rate: 0.9, splash: 34, slow: 0.6, slowTime: 1.8 },
       { cost: 60, range: 125, damage: 8, rate: 1.0, splash: 42, slow: 0.5, slowTime: 2.1 },
@@ -50,11 +54,22 @@ export const TOWERS = {
   drone: {
     name: 'Drone pad',
     blurb: 'Hunts zombies anywhere',
-    roof: true,
+    site: 'roof',
     levels: [
       { cost: 300, range: 85, damage: 12, rate: 3, fly: 130 },
       { cost: 220, range: 95, damage: 21, rate: 3.3, fly: 150 },
       { cost: 320, range: 105, damage: 34, rate: 3.6, fly: 170 },
+    ],
+  },
+  // Does not shoot. Pays `pay` gold twice per wave: when half its zombies are out, and when it is cleared.
+  mine: {
+    name: 'Gold mine',
+    blurb: 'Pays gold twice per wave',
+    site: 'gold',
+    levels: [
+      { cost: 100, pay: 15 },
+      { cost: 90, pay: 27 },
+      { cost: 140, pay: 42 },
     ],
   },
 };

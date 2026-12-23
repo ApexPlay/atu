@@ -69,9 +69,33 @@ for (const [id, d] of Object.entries(DIFFICULTIES)) {
   assert.equal(g.enemies[0].speed, 44 * d.speed);
 }
 assert.equal(count(enlarge({ groups: [{ type: 'walker', count: 8 }] }, 10)), 8, 'rounds down');
+// Gold mines
+{
+  const g = new Game(level), gold = g.map.spots.filter(s => s.site === 'gold');
+  assert.equal(gold.length, level.gold);
+  for (let seed = 1; seed <= 200; seed++) {
+    const at = generateMap({ ...level, seed }).spots.filter(s => s.site === 'gold');
+    assert.equal(new Set(at.map(s => `${s.x},${s.y}`)).size, level.gold, `seed ${seed} has every patch`);
+  }
+  assert.equal(g.build(0, 'mine'), false, 'no mines off the gold');
+  assert.equal(g.build(gold[0].id, 'gunner'), false, 'no gunners on the gold');
+  assert.ok(g.build(gold[0].id, 'mine'));
+  g.build(3, 'gunner');
+  g.gold = 1000; g.build(1, 'gunner'); g.build(5, 'gunner');
+  for (const wave of [1, 2]) {
+    g.startWave();
+    const paid = [];
+    while (g.phase === 'wave') {
+      g.update(1 / 60);
+      for (const e of g.events.splice(0)) if (e.type === 'payout') paid.push([e.amount, g.phase]);
+    }
+    assert.deepEqual(paid, [[15, 'wave'], [15, 'break']], `the mine pays twice in wave ${wave}`);
+  }
+}
+
 // Drone pads
 {
-  const g = new Game(level), roof = g.map.spots.filter(s => s.roof).map(s => s.id);
+  const g = new Game(level), roof = g.map.spots.filter(s => s.site === 'roof').map(s => s.id);
   assert.equal(roof.length, 2, 'two pads at most');
   g.gold = 2000;
   assert.equal(g.build(0, 'drone'), false, 'no drone pads on the ground');
