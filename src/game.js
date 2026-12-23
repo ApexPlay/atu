@@ -1,5 +1,5 @@
 // The rules of the game. No drawing and no page access, so tests can run it in Node.
-import { DIFFICULTIES, TOWERS, ENEMIES, START_GOLD, SELL_RATE, BREAK_SECONDS, SLOT_COST, EARLY_GOLD_PER_SECOND, TILE } from './config.js';
+import { DIFFICULTIES, TOWERS, ENEMIES, START_GOLD, SELL_RATE, BREAK_SECONDS, SLOT_COST, DEFAULT_LOADOUT, EARLY_GOLD_PER_SECOND, TILE } from './config.js';
 import { generateMap } from './mapgen.js';
 import { BOOSTS, bonuses } from './progress.js';
 
@@ -10,6 +10,9 @@ function towerLevels(b) {
     sniper: {},
     flame: {},
     tesla: {},
+    crow: {},
+    ballista: {},
+    bell: {},
     gunner: { damage: b.gunnerDamageRate, range: b.gunnerRangeRate },
     mortar: { damage: b.mortarDamageRate, splash: b.mortarSplashRate },
     tar: { slowTime: b.tarTimeRate, splash: b.tarSplashRate },
@@ -52,9 +55,9 @@ export function pickWaves(waves, count) {
 }
 
 export class Game {
-  // `upgrades` lists the ids of the permanent upgrades the player owns, `bought` the extra towers.
-  constructor(level, difficulty = 'medium', upgrades = [], bought = []) {
-    this.bought = bought;
+  // `upgrades` lists the ids of the permanent upgrades the player owns, `loadout` the towers equipped.
+  constructor(level, difficulty = 'medium', upgrades = [], loadout = DEFAULT_LOADOUT) {
+    this.loadout = loadout;
     this.bonus = bonuses(upgrades);
     this.levels = towerLevels(this.bonus);
     this.difficulty = DIFFICULTIES[difficulty];
@@ -125,8 +128,7 @@ export class Game {
 
   // Towers go on the paved spots, drone pads on the roof and mines on the gold patches.
   allows(type) {
-    if (TOWERS[type]?.price && !this.bought.includes(type)) return false;
-    return this.rules.only?.includes(type) ?? true;
+    return (this.rules.only ?? this.loadout).includes(type); // a challenge hands out its own towers
   }
   fits(spotId, type) { return !!TOWERS[type] && this.map.spots[spotId]?.site === TOWERS[type].site; }
 
@@ -146,9 +148,9 @@ export class Game {
     if (!spot || !cost || !this.fits(spotId, type) || !this.allows(type) || this.over || this.locked.has(spotId) || this.towers.has(spotId) || this.gold < cost) return false;
     this.gold -= cost;
     const tower = { spotId, type, level: 0, spent: cost, x: spot.x, y: spot.y, angle: -Math.PI / 2, cooldown: 0, recoil: 0 };
-    if (type === 'drone') tower.drone = { x: spot.x, y: spot.y, vx: 0, vy: 0, angle: -Math.PI / 2, target: null, flying: false };
+    if (type === 'drone' || type === 'crow') tower.drone = { x: spot.x, y: spot.y, vx: 0, vy: 0, angle: -Math.PI / 2, target: null, flying: false };
     this.towers.set(spotId, tower);
-    if (type !== 'mine') this.placed++;
+    if (!this.levels[type][0].pay) this.placed++;
     this.emit('build', { x: spot.x, y: spot.y });
     return true;
   }
@@ -199,13 +201,14 @@ export class Game {
 
   // How fast a zombie is moving right now.
   pace(e) {
+    if (e.stun > 0) return e.type === 'boss' ? e.speed * e.slow * 0.5 : 0;
     const ice = this.frozen <= 0 ? 1 : e.type === 'boss' ? BOOSTS.freeze.bossPace : 0;
     return e.speed * e.slow * ice;
   }
 
   spawn(type, d = 0, toughness = 1) {
     const hp = ENEMIES[type].hp * toughness;
-    const e = { id: this.nextId++, type, ...ENEMIES[type], hp, maxHp: hp, toughness, speed: ENEMIES[type].speed * this.difficulty.speed * this.bonus.zombieSpeedRate * (this.rules.speed ?? 1), d, slow: 1, slowLeft: 0, hurt: 0 };
+    const e = { id: this.nextId++, type, ...ENEMIES[type], hp, maxHp: hp, toughness, speed: ENEMIES[type].speed * this.difficulty.speed * this.bonus.zombieSpeedRate * (this.rules.speed ?? 1), d, slow: 1, slowLeft: 0, stun: 0, hurt: 0 };
     e.summonIn = e.summon?.every;
     Object.assign(e, this.map.route.at(d));
     this.enemies.push(e);
@@ -227,7 +230,7 @@ export class Game {
     }
     if (this.phase === 'wave' && this.half !== null && this.queue.length <= this.half) {
       this.half = null;
-      this.payMines();
+      this.payOut(false);
     }
     this.moveEnemies(dt);
     if (this.over) return;
@@ -242,6 +245,7 @@ export class Game {
       e.hurt = Math.max(0, e.hurt - dt);
       if ((e.slowLeft -= dt) <= 0) e.slow = 1;
       e.d += this.pace(e) * dt;
+      e.stun = Math.max(0, e.stun - dt);
       Object.assign(e, this.map.route.at(e.d));
       if (e.summon && (e.summonIn -= dt) <= 0) {
         e.summonIn = e.summon.every;
@@ -267,15 +271,17 @@ export class Game {
   runDrone(t, dt) {
     const s = this.stats(t), d = t.drone;
     t.cooldown = Math.max(0, t.cooldown - dt * this.haste);
-    if (!d.target || d.target.gone) {
+    const near = e => !s.leash || Math.hypot(e.x - t.x, e.y - t.y) <= s.leash; // a crow stays near home
+    if (!d.target || d.target.gone || !near(d.target)) {
       const taken = new Set([...this.towers.values()].filter(o => o !== t && o.drone).map(o => o.drone.target));
-      const alive = this.enemies.filter(e => !e.gone).sort((a, b) => b.d - a.d);
+      const alive = this.enemies.filter(e => !e.gone && near(e)).sort((a, b) => b.d - a.d);
       d.target = alive.find(e => !taken.has(e)) ?? alive[0] ?? null;
     }
     const e = d.target;
     // Hover beside the zombie, the two drones on opposite sides, or head home to the pad.
     const side = t.spotId % 2 ? 1 : -1;
-    const goal = e ? { x: e.x - Math.sin(e.angle) * 42 * side, y: e.y + Math.cos(e.angle) * 42 * side } : t;
+    const aside = s.leash ? 16 : 42; // a crow has to get close
+    const goal = e ? { x: e.x - Math.sin(e.angle) * aside * side, y: e.y + Math.cos(e.angle) * aside * side } : t;
     const gx = goal.x - d.x, gy = goal.y - d.y, far = Math.hypot(gx, gy);
     d.flying = !!e || far > 2;
     if (!d.flying) {
@@ -294,13 +300,13 @@ export class Game {
     d.angle = Math.atan2(e.y - d.y, e.x - d.x);
     if (t.cooldown > 0 || Math.hypot(e.x - d.x, e.y - d.y) > s.range) return;
     t.cooldown = 1 / s.rate;
-    this.emit('shot', { tower: 'drone', x0: d.x, y0: d.y, x: e.x, y: e.y });
+    this.emit(t.type === 'crow' ? 'peck' : 'shot', { tower: t.type, x0: d.x, y0: d.y, x: e.x, y: e.y });
     this.hit(e, s.damage);
   }
 
   runTower(t, dt) {
     if (t.drone) { this.runDrone(t, dt); return; }
-    if (t.type === 'mine') { t.recoil = Math.max(0, t.recoil - dt * 1.5); return; }
+    if (this.stats(t).pay) { t.recoil = Math.max(0, t.recoil - dt * 1.5); return; }
     const s = this.stats(t);
     t.cooldown -= dt * this.haste;
     t.recoil = Math.max(0, t.recoil - dt * 6);
@@ -321,6 +327,20 @@ export class Game {
       for (const e of this.enemies) {
         const off = Math.atan2(e.y - t.y, e.x - t.x) - t.angle;
         if (!e.gone && Math.hypot(e.x - t.x, e.y - t.y) <= s.range + e.radius && Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) <= s.arc) this.hit(e, s.damage);
+      }
+    } else if (t.type === 'ballista') {
+      const dx = Math.cos(t.angle), dy = Math.sin(t.angle);
+      this.emit('bolt', { x: t.x, y: t.y, angle: t.angle, r: s.range });
+      for (const e of this.enemies) {
+        const along = (e.x - t.x) * dx + (e.y - t.y) * dy, off = Math.abs((e.y - t.y) * dx - (e.x - t.x) * dy);
+        if (!e.gone && along >= 0 && along <= s.range + e.radius && off <= e.radius + 6) this.hit(e, s.damage);
+      }
+    } else if (t.type === 'bell') {
+      this.emit('toll', { x: t.x, y: t.y, r: s.range });
+      for (const e of this.enemies) {
+        if (e.gone || Math.hypot(e.x - t.x, e.y - t.y) > s.range + e.radius) continue;
+        e.stun = Math.max(e.stun, s.stun);
+        this.hit(e, s.damage);
       }
     } else if (t.type === 'tesla') {
       const struck = [target];
@@ -372,10 +392,11 @@ export class Game {
     this.emit('kill', { x: e.x, y: e.y, enemy: e.type, bounty: e.bounty, radius: e.radius });
   }
 
-  payMines() {
+  // Mines pay halfway through a wave and at its end; farms only at the end.
+  payOut(atEnd) {
     for (const t of this.towers.values()) {
-      if (t.type !== 'mine') continue;
-      const { pay } = this.stats(t);
+      const { pay, harvest } = this.stats(t);
+      if (!pay || (harvest && !atEnd)) continue;
       this.earn(pay);
       t.recoil = 1;
       this.emit('payout', { x: t.x, y: t.y, amount: pay });
@@ -383,7 +404,7 @@ export class Game {
   }
 
   endWave() {
-    this.payMines();
+    this.payOut(true);
     const won = this.wave === this.waves.length;
     const crystals = this.difficulty.crystals + this.bonus.crystals + (won ? this.difficulty.winCrystals : 0);
     this.crystals += crystals;

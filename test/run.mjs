@@ -216,20 +216,48 @@ const store = new Map(); // stands in for the browser's storage
   assert.equal(save.at(), 'creek');
 }
 
-// Bought towers, and lives per difficulty
+// The equipped towers, and lives per difficulty
 {
   const g = new Game(level);
   g.gold = 999;
-  assert.equal(g.build(0, 'tesla'), false, 'not bought yet');
-  const h = new Game(level, 'medium', [], ['tesla', 'flame', 'sniper']);
-  h.gold = 999;
-  assert.ok(h.build(0, 'tesla') && h.build(1, 'flame') && h.build(2, 'sniper'));
-  for (const type of ['tesla', 'flame', 'sniper']) {
+  assert.equal(g.build(0, 'tesla'), false, 'not equipped');
+  for (const type of Object.keys(TOWERS)) {
+    if (TOWERS[type].site !== 'ground') continue;
     const k = new Game(level, 'medium', [], [type]);
-    k.build(3, type); k.startWave();
-    for (let i = 0; i < 60 * 40; i++) k.update(1 / 60);
-    assert.ok(k.kills > 0, `${type} kills`);
+    k.gold = 999;
+    for (const spot of [1, 3, 6]) assert.ok(k.build(spot, type), `${type} builds`);
+    k.startWave();
+    let harvests = 0;
+    for (let i = 0; i < 60 * 60 && k.phase === 'wave'; i++) {
+      k.update(1 / 60);
+      harvests += k.events.splice(0).filter(e => e.type === 'payout').length;
+    }
+    if (type === 'farm') assert.equal(harvests, 3, 'each farm pays once');
+    else assert.ok(k.kills > 0, `${type} kills`);
   }
+  // a farm pays once, when the wave is cleared
+  const f = new Game(level, 'medium', [], ['farm', 'gunner']);
+  f.gold = 999; f.build(0, 'farm'); for (const spot of [1, 2, 3, 6]) f.build(spot, 'gunner');
+  f.startWave();
+  const paid = [];
+  while (f.phase === 'wave') { f.update(1 / 60); for (const e of f.events.splice(0)) if (e.type === 'payout') paid.push([e.amount, f.phase]); }
+  assert.deepEqual(paid, [[40, 'break']]);
+  // a bell stops a zombie, and a ballista bolt goes through two in a row
+  const bell = new Game(level, 'medium', [], ['bell']);
+  bell.build(1, 'bell');
+  const { x, y } = bell.map.spots[1];
+  let d = 0; while (Math.hypot(bell.map.route.at(d).x - x, bell.map.route.at(d).y - y) > 90) d += 4;
+  bell.spawn('brute', d); bell.update(1 / 60);
+  assert.equal(bell.pace(bell.enemies[0]), 0);
+  const bolt = new Game(level, 'medium', [], ['ballista']);
+  bolt.build(1, 'ballista');
+  const at = bolt.map.spots[1];
+  for (const step of [0, 1]) bolt.enemies.push({ type: 'walker', x: at.x + 60 + step * 40, y: at.y, d: 2 - step, hp: 30, radius: 11, bounty: 0 });
+  bolt.runTower(bolt.towers.get(1), 1 / 60);
+  assert.equal(bolt.kills, 2, 'one bolt, two zombies');
+  // the challenge's own towers come whatever is equipped
+  const guns = new Game(node('guns').level, 'medium', [], ['mortar']);
+  assert.ok(guns.allows('gunner') && !guns.allows('mortar'));
   const all = Object.keys(UPGRADES);
   assert.equal(new Game(level, 'nightmare', all).lives, 1, 'upgrades add no lives on Nightmare');
   assert.equal(new Game(level, 'easy', all).lives, 46);
@@ -237,17 +265,25 @@ const store = new Map(); // stands in for the browser's storage
   assert.equal(fewer, 7, '8 walkers less 20%, rounded down');
 
   const save = await import('../src/save.js');
-  store.set('against-the-undead', '{"crystals":100,"towers":["nope","gunner"]}');
+  store.set('against-the-undead', '{"crystals":200,"towers":["nope","gunner"]}');
   assert.deepEqual(save.towers(), []);
+  assert.deepEqual([save.loadout(), save.slots()], [['gunner', 'mortar', 'tar', 'drone'], 4]);
+  assert.equal(save.equip('mine'), false, 'no free slot');
+  assert.equal(save.equip('tesla'), false, 'not owned');
   assert.ok(save.buyTower('tesla'));
   assert.equal(save.buyTower('tesla'), false, 'only once');
-  assert.equal(save.buyTower('flame'), false, 'no credit');
-  assert.deepEqual([save.crystals(), save.towers()], [10, ['tesla']]);
+  assert.ok(save.unequip('tar') && save.equip('tesla'));
+  assert.ok(save.buySlot() && save.equip('mine'));
+  assert.equal(save.buySlot(), false, 'only once');
+  assert.equal(save.equip('tar'), false, 'five at most');
+  assert.equal(save.buyTower('bell'), false, 'no credit');
+  assert.deepEqual([save.crystals(), save.slots()], [50, 5]);
+  assert.deepEqual(save.loadout(), ['gunner', 'mortar', 'drone', 'tesla', 'mine']);
 }
 
 // Gold mines
 {
-  const g = new Game(level), gold = g.map.spots.filter(s => s.site === 'gold');
+  const g = new Game(level, 'medium', [], ['gunner', 'mine']), gold = g.map.spots.filter(s => s.site === 'gold');
   assert.equal(gold.length, level.gold);
   for (let seed = 1; seed <= 200; seed++) {
     const at = generateMap({ ...level, seed }).spots.filter(s => s.site === 'gold');

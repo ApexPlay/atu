@@ -1,5 +1,5 @@
 // The home screen: travel the level map, spend crystals on the skill tree, or stock up on boosts.
-import { DIFFICULTIES, TOWERS } from './config.js';
+import { DIFFICULTIES, TOWERS, TOWER_SLOTS } from './config.js';
 import { drawTower } from './render.js';
 import { UPGRADES, BOOSTS, unlocked, bonuses } from './progress.js';
 import { rng } from './mapgen.js';
@@ -67,13 +67,16 @@ function refreshHome() {
     $('buyUpgrade').disabled = missing.length > 0 || have < u.cost;
   }
 
-  const bought = save.towers();
+  const bought = save.towers(), loadout = save.loadout(), open = save.slots(), full = loadout.length >= open;
+  refreshSlots(loadout, open, have);
   for (const card of $('armory').children) {
     const id = card.dataset.id, price = TOWERS[id].price, b = card.querySelector('button');
-    const mine = !price || bought.includes(id);
-    card.querySelector('.stock').textContent = !price ? 'Free' : mine ? 'Owned' : '';
-    b.hidden = mine;
-    b.disabled = have < price;
+    const mine = !price || bought.includes(id), on = loadout.includes(id);
+    card.querySelector('.stock').textContent = on ? 'Equipped' : mine ? 'Owned' : '';
+    b.textContent = !mine ? `Buy for ${price}` : on ? 'Remove' : full ? 'Slots full' : 'Equip';
+    b.className = mine && on ? '' : 'main';
+    b.disabled = !mine ? have < price : !on && full;
+    b.setAttribute('aria-label', !mine ? `Buy ${TOWERS[id].name} for ${price} crystals` : `${on ? 'Remove' : 'Equip'} ${TOWERS[id].name}`);
   }
 
   for (const card of $('stall').children) {
@@ -150,13 +153,34 @@ export function towerIcon(type) {
   return canvas;
 }
 
+// The row of equip slots above the tower list. Redrawn whenever it changes.
+function refreshSlots(loadout, open, have) {
+  const slots = Array.from({ length: TOWER_SLOTS.open + 1 }, (_, i) => {
+    const id = loadout[i];
+    if (i >= open) {
+      const b = element('button', { className: 'locked', disabled: have < TOWER_SLOTS.price, onclick: () => {
+        if (save.buySlot()) sound.play({ type: 'unlock' });
+        refreshHome();
+      } }, element('span', { innerHTML: icon('lock') }), element('b', { textContent: `Unlock for ${TOWER_SLOTS.price}` }));
+      b.setAttribute('aria-label', `Unlock the fifth tower slot for ${TOWER_SLOTS.price} crystals`);
+      return b;
+    }
+    if (!id) return element('button', { className: 'empty', disabled: true }, element('span'), element('b', { textContent: 'Empty' }));
+    const b = element('button', { onclick: () => { save.unequip(id); refreshHome(); } }, element('span', {}, towerIcon(id)), element('b', { textContent: TOWERS[id].name }));
+    b.setAttribute('aria-label', `Remove ${TOWERS[id].name} from slot ${i + 1}`);
+    return b;
+  });
+  $('slots').replaceChildren(...slots.map(b => element('li', {}, b)));
+}
+
 function buildArmory() {
   for (const [id, t] of Object.entries(TOWERS).sort((a, b) => (a[1].price ?? 0) - (b[1].price ?? 0))) {
-    const buy = element('button', { className: 'main', textContent: t.price ? `Buy for ${t.price}` : '', onclick: () => {
-      if (save.buyTower(id)) sound.play({ type: 'unlock' });
+    const buy = element('button', { onclick: () => {
+      if (save.loadout().includes(id)) save.unequip(id);
+      else if (!t.price || save.towers().includes(id)) save.equip(id);
+      else if (save.buyTower(id)) { sound.play({ type: 'unlock' }); save.equip(id); } // straight into a free slot
       refreshHome();
     } });
-    buy.setAttribute('aria-label', `Buy ${t.name} for ${t.price} crystals`);
     const about = `${t.blurb}. ${t.levels[0].cost} gold to place${t.site === 'ground' ? '' : t.site === 'roof' ? ', on the farmhouse roof' : ', on a gold patch'}.`;
     const card = element('li', {}, element('span', {}, towerIcon(id)),
       element('div', {}, element('b', { textContent: t.name }), element('p', { textContent: about })),

@@ -19,12 +19,11 @@ const ui = { selected: null, armed: null, hover: null, preview: null };
 
 function newGame() {
   const { level } = node(here);
-  game = new Game(level, difficulty, save.upgrades(), save.towers());
+  game = new Game(level, difficulty, save.upgrades(), save.loadout());
   $('map').setAttribute('aria-label', `Bird's-eye map of ${level.name}. Press Q and E to move between tower spots.`);
   for (const b of $('shop').children) b.hidden = !game.allows(b.dataset.type);
   const shown = [...$('shop').children].filter(b => !b.hidden);
   $('shop').style.setProperty('--n', shown.length);
-  $('shop').classList.toggle('many', shown.length > 5);
   stock = save.boosts();
   renderer = new Renderer($('map'), game.map);
   Object.assign(ui, { selected: null, armed: null, hover: null, preview: null });
@@ -73,9 +72,11 @@ const SITES = {
 const placeFor = type => SITES[TOWERS[type].site].pick;
 
 function describe(stats) {
-  if (stats.pay) return `pays ${stats.pay} gold twice per wave`;
-  const bits = [`${stats.damage} damage`, `${+stats.rate.toFixed(2)} shots/s`, `${stats.range} range`];
-  if (stats.fly) bits.push('flies anywhere');
+  if (stats.pay) return `pays ${stats.pay} gold ${stats.harvest ? 'after each wave' : 'twice per wave'}`;
+  const bits = [`${stats.damage} damage`, `${+stats.rate.toFixed(2)} shots/s`, `${stats.leash ?? stats.range} range`];
+  if (stats.fly && !stats.leash) bits.push('flies anywhere');
+  if (stats.pierce) bits.push('pierces a line');
+  if (stats.stun) bits.push(`stuns for ${stats.stun}s`);
   if (stats.arc) bits.push('burns a whole cone');
   if (stats.chain) bits.push(`jumps to ${stats.chain} zombies`);
   if (stats.slow) bits.push(`slows by ${Math.round((1 - stats.slow) * 100)}%`);

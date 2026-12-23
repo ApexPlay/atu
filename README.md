@@ -44,7 +44,7 @@ keeping 90% of your lives, two for half, one for winning at all. A challenge rep
 
 ## Towers to buy
 
-A tower in `src/config.js` with a `price` is bought once on the Towers tab, for crystals.
+A tower in `src/config.js` with a `price` is bought once on the Towers tab, for crystals. Only equipped towers go into a game: four slots are open and a fifth is bought with crystals (`TOWER_SLOTS`).
 
 ## Upgrades and boosts
 

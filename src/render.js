@@ -63,6 +63,8 @@ export class Renderer {
     const add = f => this.fx.push({ t: 0, ...f });
     if (e.type === 'shot') add({ kind: 'tracer', life: 0.07, ...e, type: 0 });
     if (e.type === 'flame') add({ kind: 'flame', life: 0.22, x: e.x, y: e.y, r: e.r, angle: e.angle, arc: e.arc });
+    if (e.type === 'bolt') add({ kind: 'bolt', life: 0.16, x: e.x, y: e.y, r: e.r, angle: e.angle });
+    if (e.type === 'toll') add({ kind: 'toll', life: 0.45, x: e.x, y: e.y, r: e.r });
     if (e.type === 'zap') add({ kind: 'zap', life: 0.16, x: 0, y: 0, points: e.points });
     if (e.type === 'bomb') add({ kind: 'blast', life: 0.55, x: e.x, y: e.y, r: e.r });
     if (e.type === 'boost' && e.id === 'strike') add({ kind: 'flash', life: 0.35, x: 0, y: 0 });
@@ -107,7 +109,7 @@ export class Renderer {
     if (game.overdrive > 0) this.drawOverdrive(c, game);
     for (const t of game.towers.values()) drawTower(c, t);
     this.drawShells(c, game);
-    for (const t of game.towers.values()) if (t.drone) drawDrone(c, t.drone, t.level, this.clock);
+    for (const t of game.towers.values()) if (t.drone) (t.type === 'crow' ? drawCrow : drawDrone)(c, t.drone, t.level, this.clock);
     this.drawFx(c, dt);
     for (const e of game.enemies) if (e.hp < e.maxHp) {
       this.upright(e.x, e.y, k => {
@@ -133,7 +135,7 @@ export class Renderer {
 
   drawOverdrive(c, game) {
     const beat = (this.clock * 2) % 1;
-    for (const t of game.towers.values()) if (t.type !== 'mine') {
+    for (const t of game.towers.values()) if (!game.stats(t).pay) {
       c.strokeStyle = `rgba(255,160,60,${1 - beat})`; c.lineWidth = 4;
       c.beginPath(); c.arc(t.x, t.y, 20 + beat * 14, 0, TAU); c.stroke();
     }
@@ -167,7 +169,8 @@ export class Renderer {
     const wanted = ui.preview || ui.armed;
     const type = tower ? tower.type : !game.locked.has(at.id) && game.fits(at.id, wanted) ? wanted : null;
     if (type && game.levels[type][0].range) {
-      const from = tower?.drone ?? at, r = game.levels[type][tower ? tower.level : 0].range;
+      const s = game.levels[type][tower ? tower.level : 0];
+      const from = s.leash ? at : tower?.drone ?? at, r = s.leash ?? s.range; // a crow's circle stays on its roost
       c.fillStyle = 'rgba(255,240,200,.13)'; c.strokeStyle = 'rgba(255,240,200,.75)'; c.lineWidth = 1.5;
       c.beginPath(); c.arc(from.x, from.y, r, 0, TAU); c.fill(); c.stroke();
     }
@@ -214,6 +217,15 @@ export class Renderer {
           c.globalAlpha = q * 0.85;
           disc(c, f.x + Math.cos(a) * d, f.y + Math.sin(a) * d, 3 + (d / f.r) * 8, ['#ffd45e', '#f0862f', '#d8412f'][Math.floor(r() * 3)]);
         }
+      } else if (f.kind === 'bolt') {
+        const dx = Math.cos(f.angle), dy = Math.sin(f.angle), head = 30 + (f.r - 30) * p;
+        c.globalAlpha = q;
+        c.strokeStyle = '#f1e6cf'; c.lineWidth = 3;
+        c.beginPath(); c.moveTo(f.x + dx * 24, f.y + dy * 24); c.lineTo(f.x + dx * f.r, f.y + dy * f.r); c.stroke();
+        disc(c, f.x + dx * head, f.y + dy * head, 4, '#d3dadd');
+      } else if (f.kind === 'toll') {
+        c.globalAlpha = q; c.strokeStyle = '#ffe08a'; c.lineWidth = 5 * q + 1;
+        c.beginPath(); c.arc(f.x, f.y, 18 + (f.r - 18) * p, 0, TAU); c.stroke();
       } else if (f.kind === 'zap') {
         const r = rng((f.t * 997 + f.points[0].x) | 0);
         for (const [width, color] of [[6, 'rgba(120,200,255,.45)'], [2, '#eefaff']]) {
@@ -510,6 +522,21 @@ function drawLock(c, { x, y }, turned) {
   c.restore();
 }
 
+function drawCrow(c, d, level, clock) {
+  const up = d.flying ? 1 : 0, flap = up ? Math.abs(Math.sin(clock * 14)) : 0.15, size = 1 + level * 0.12;
+  c.save();
+  c.translate(d.x, d.y);
+  if (up) { c.save(); c.translate(8, 10); c.rotate(d.angle); oval(c, 0, 0, 7, 4, 'rgba(26,22,20,.28)'); c.restore(); }
+  c.rotate(d.angle);
+  c.scale(size, size);
+  c.fillStyle = '#1d1a22';
+  for (const side of [-1, 1]) { c.beginPath(); c.moveTo(4, side * 3); c.lineTo(-3, side * (6 + flap * 10)); c.lineTo(-7, side * 3); c.fill(); }
+  oval(c, 0, 0, 8, 4.6, '#2b2833'); disc(c, 7, 0, 3.6, '#2b2833');
+  box(c, -13, -2.5, 6, 5, '#1d1a22', 1); box(c, 9.5, -1.3, 4.5, 2.6, '#e9a93a', 1);
+  disc(c, 8, -1.5, 0.9, '#ffd45e');
+  c.restore();
+}
+
 function drawDrone(c, d, level, clock) {
   const up = d.flying ? 1 : 0, bob = up * Math.sin(clock * 5 + d.y * 0.02) * 1.2;
   c.save();
@@ -562,12 +589,46 @@ export function drawTower(c, t) {
     box(c, 2 - kick, -4.5, 9, 3.5, '#8d959b', 1);
     oval(c, -5, 0, 7, 9, '#3f4a2c'); disc(c, -4, 0, 5, L === 2 ? '#d8412f' : '#8a9a5c');
   } else if (t.type === 'flame') {
-    box(c, -14, -14, 36, 36, SHADOW, 6);
-    box(c, -18, -18, 36, 36, '#4a3b3b', 6); box(c, -16, -16, 32, 32, '#6b5451', 5);
+    // the sniper nest's platform in scorched red, with fuel tanks and a wide nozzle
+    box(c, -15, -15, 38, 38, SHADOW, 12);
+    disc(c, 0, 0, 19, '#6e2f27'); disc(c, -1, -1, 16, '#9c4536'); disc(c, 0, 0, 11, '#6e2f27');
     c.rotate(t.angle);
-    oval(c, -8, -6, 6, 6, '#b7533b'); oval(c, -8, 6, 6, 6, '#b7533b'); disc(c, -9, -7, 2, '#f0a58f'); disc(c, -9, 5, 2, '#f0a58f');
-    box(c, -4 - kick / 2, -4, 20, 8, '#2c2b30', 2); box(c, 14 - kick / 2, -5.5 - L, 7, 11 + L * 2, '#c99a3d', 2);
-    disc(c, 22 - kick / 2, 0, 2.5, '#ffd45e');
+    for (const y of [-9, 9]) { oval(c, -9, y, 7, 4.5, '#3a2424'); oval(c, -9.5, y - 1, 5, 2.5, '#b7533b'); }
+    box(c, -4 - kick / 2, -3, 24 + L * 2, 6, '#23282c', 1); box(c, 17 + L * 2 - kick / 2, -5 - L / 2, 7, 10 + L, '#c97b3d', 2);
+    box(c, 2 - kick / 2, -5, 9, 3.5, '#8d959b', 1);
+    disc(c, 25.5 + L * 2 - kick / 2, 0, 2.5, '#ffd45e');
+    oval(c, -5, 0, 7, 9, '#4a2420'); disc(c, -4, 0, 5, L === 2 ? '#ffd45e' : '#d8412f');
+  } else if (t.type === 'crow') {
+    // a straw nest on a post
+    disc(c, 4, 5, 18, SHADOW);
+    disc(c, 0, 0, 18, '#6f5236'); disc(c, 0, 0, 13, '#c2a25a'); disc(c, 0, 0, 7, '#8f7436');
+    c.strokeStyle = '#e3c97e'; c.lineWidth = 1.6;
+    for (let i = 0; i < 12; i++) { const a = i * TAU / 12; c.beginPath(); c.moveTo(Math.cos(a) * 9, Math.sin(a) * 9); c.lineTo(Math.cos(a + 0.5) * 17, Math.sin(a + 0.5) * 17); c.stroke(); }
+    for (let i = 0; i <= L; i++) oval(c, -5 + i * 5, 6, 2.2, 3, '#e8e4d4');
+    if (!t.drone) drawCrow(c, { x: 0, y: -2, angle: t.angle, flying: false }, L, 0);
+  } else if (t.type === 'ballista') {
+    box(c, -15, -15, 38, 38, SHADOW, 6);
+    box(c, -18, -18, 36, 36, '#4e3926', 6); box(c, -16, -16, 32, 32, '#7a5a3a', 5);
+    c.rotate(t.angle);
+    c.strokeStyle = '#2c2b30'; c.lineWidth = 4; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(2, -17); c.quadraticCurveTo(17, 0, 2, 17); c.stroke();
+    c.strokeStyle = '#e8e4d4'; c.lineWidth = 1.2;
+    c.beginPath(); c.moveTo(2, -17); c.lineTo(-8 + kick * 2, 0); c.lineTo(2, 17); c.stroke();
+    box(c, -13, -3.5, 27, 7, '#b18c5f', 2);
+    box(c, -8 - kick, -1.2, 29 + L * 2, 2.4, '#d3dadd'); disc(c, 22 + L * 2 - kick, 0, 3, L === 2 ? '#d8412f' : '#8d959b');
+  } else if (t.type === 'bell') {
+    box(c, -15, -15, 38, 38, SHADOW, 4);
+    box(c, -19, -19, 38, 38, '#77726b', 4); box(c, -16, -16, 32, 32, '#9d978c', 3);
+    for (const [a, b] of [[-19, -19], [11, -19], [-19, 11], [11, 11]]) box(c, a, b, 8, 8, '#5b5660', 2);
+    const swing = Math.sin(t.recoil * 9) * t.recoil * 3;
+    disc(c, swing, 0, 11 + L, '#8a6420'); disc(c, swing - 1, -1, 9 + L, '#d9a22b'); disc(c, swing - 3, -3, 4, '#ffe08a'); disc(c, swing, 0, 2.6, '#5f4630');
+  } else if (t.type === 'farm') {
+    box(c, -15, -15, 38, 38, SHADOW, 6);
+    box(c, -19, -19, 38, 38, '#5f4630', 6);
+    for (let i = 0; i < 4; i++) box(c, -16, -16 + i * 9, 32, 5, '#7a5a3a', 2);
+    for (const [a, b, r] of [[-8, -8, 7], [8, -5, 6], [-5, 9, 6], [9, 9, 7], [1, 1, 5]].slice(0, 3 + L)) {
+      disc(c, a, b, r + kick / 3, '#b9561f'); oval(c, a, b, r * 0.55, r * 0.9, '#f0862f'); box(c, a - 1, b - r - 1, 2.4, 4, '#4f7a3c', 1);
+    }
   } else if (t.type === 'tesla') {
     disc(c, 4, 5, 18, SHADOW);
     disc(c, 0, 0, 18, '#3a4148'); disc(c, 0, 0, 15, '#566068');

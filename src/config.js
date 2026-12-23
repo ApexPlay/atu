@@ -5,6 +5,9 @@ export const START_GOLD = 160;
 export const SELL_RATE = 0.7;
 // Price in gold of opening a locked slot, for one game. The difficulty's `cost` applies to it too.
 export const SLOT_COST = { ground: 75, roof: 200 };
+// The towers taken into a game. Four slots are open and the fifth is bought once, for crystals.
+export const TOWER_SLOTS = { open: 4, price: 60 };
+export const DEFAULT_LOADOUT = ['gunner', 'mortar', 'tar', 'drone'];
 export const BREAK_SECONDS = 20; // pause between waves before the next starts by itself
 export const EARLY_GOLD_PER_SECOND = 1; // reward for sending the next wave early
 
@@ -100,6 +103,54 @@ export const TOWERS = {
       { cost: 130, range: 120, damage: 36, rate: 1.1, chain: 3 },
       { cost: 120, range: 130, damage: 58, rate: 1.2, chain: 4 },
       { cost: 190, range: 145, damage: 95, rate: 1.3, chain: 5 },
+    ],
+  },
+  // Sends a crow after zombies within `leash` of the roost. It pecks from within `range`.
+  crow: {
+    name: 'Crow roost',
+    blurb: 'A crow chases nearby zombies',
+    site: 'ground',
+    price: 50,
+    levels: [
+      { cost: 85, leash: 140, range: 40, damage: 13, rate: 3, fly: 170 },
+      { cost: 80, leash: 160, range: 40, damage: 22, rate: 3.3, fly: 190 },
+      { cost: 140, leash: 180, range: 40, damage: 36, rate: 3.6, fly: 210 },
+    ],
+  },
+  // The bolt goes through every zombie in a straight line, as far as `range`.
+  ballista: {
+    name: 'Ballista',
+    blurb: 'Bolts pierce a whole line',
+    site: 'ground',
+    price: 70,
+    levels: [
+      { cost: 110, range: 170, damage: 36, rate: 0.75, pierce: true },
+      { cost: 100, range: 185, damage: 62, rate: 0.8, pierce: true },
+      { cost: 170, range: 200, damage: 100, rate: 0.9, pierce: true },
+    ],
+  },
+  // Each toll hurts every zombie in range and stops it for `stun` seconds (a boss only half stops).
+  bell: {
+    name: 'Bell tower',
+    blurb: 'Tolls stun everything nearby',
+    site: 'ground',
+    price: 80,
+    levels: [
+      { cost: 120, range: 100, damage: 28, rate: 0.75, stun: 0.35 },
+      { cost: 110, range: 112, damage: 48, rate: 0.8, stun: 0.45 },
+      { cost: 180, range: 126, damage: 80, rate: 0.85, stun: 0.55 },
+    ],
+  },
+  // Takes up a paved spot. Pays `pay` gold once, when a wave is cleared.
+  farm: {
+    name: 'Pumpkin farm',
+    blurb: 'A big harvest after each wave',
+    site: 'ground',
+    price: 45,
+    levels: [
+      { cost: 110, pay: 40, harvest: true },
+      { cost: 100, pay: 70, harvest: true },
+      { cost: 160, pay: 110, harvest: true },
     ],
   },
   // Does not shoot. Pays `pay` gold twice per wave: when half its zombies are out, and when it is cleared.
