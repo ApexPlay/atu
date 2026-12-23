@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Against The Undead</title>
-<meta name="claude:search" content="Against The Undead is a zombie tower defense game seen from straight above. The player builds gunners, mortars and tar throwers on fixed paved spots beside a winding dirt path, adds up to two drone pads on the farmhouse roof and gold mines on gold patches, and picks Easy, Medium, Hard or Nightmare, then holds off 6 to 21 waves with bosses, earning crystals for a skill tree in space and a shop of one-use boosts. Olive fields, trees and ponds in a dark plum frame.">
+<meta name="claude:search" content="Against The Undead is a zombie tower defense game seen from straight above. The player builds gunners, mortars and tar throwers on fixed paved spots beside winding dirt paths, adds up to two drone pads on the farmhouse roof and gold mines on gold patches, travels a level map with side challenges, picks Easy, Medium, Hard or Nightmare at each node, holds off 6 to 21 waves with bosses for up to three stars, earning crystals for a skill tree in space and a shop of one-use boosts. Olive fields, trees and ponds in a dark plum frame.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Hold the farmhouse against waves of zombies in this bird's-eye tower defense game.">
 <link rel="icon" href="icon.svg">
@@ -16,7 +16,7 @@
 <header id="homeBar">
   <h1>Against The Undead</h1>
   <div id="tabs" role="tablist" aria-label="Home screen">
-    <button id="tab-play" role="tab" aria-controls="play">Play</button>
+    <button id="tab-play" role="tab" aria-controls="play">Map</button>
     <button id="tab-upgrades" role="tab" aria-controls="upgrades">Upgrades</button>
     <button id="tab-boosts" role="tab" aria-controls="boosts">Boosts</button>
   </div>
@@ -44,13 +44,24 @@
   <div id="end" role="dialog" aria-labelledby="endTitle" hidden>
     <h2 id="endTitle"></h2>
     <p id="endText"></p>
+    <p id="endStars" role="img"></p>
     <ul id="endList"></ul>
     <button id="again" class="main">Play again</button>
-    <button id="change">Home</button>
+    <button id="change">Back to map</button>
   </div>
   <section id="play" role="tabpanel" aria-labelledby="tab-play" hidden>
-    <h2>Choose a difficulty</h2>
-    <div id="levels"></div>
+    <div id="world"><div id="land">
+      <canvas id="ground" aria-hidden="true"></canvas>
+      <div id="nodes"></div>
+      <span id="walker" aria-hidden="true"></span>
+    </div></div>
+    <div id="place"><p role="status"><b id="pName"></b><span id="pText"></span></p><button id="enter" class="main">Enter</button></div>
+    <div id="choose" role="dialog" aria-labelledby="chooseTitle" hidden>
+      <h2 id="chooseTitle">Choose a difficulty</h2>
+      <p id="chooseText"></p>
+      <div id="levels"></div>
+      <button id="back">Back</button>
+    </div>
   </section>
   <section id="upgrades" role="tabpanel" aria-labelledby="tab-upgrades" hidden>
     <canvas id="space" aria-hidden="true"></canvas>

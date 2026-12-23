@@ -40,10 +40,14 @@ export class Game {
     this.bonus = bonuses(upgrades);
     this.levels = towerLevels(this.bonus);
     this.difficulty = DIFFICULTIES[difficulty];
+    this.name = level.name;
+    this.health = level.health ?? 1;
+    // Extra rules of a challenge: only (tower types allowed), lives, speed, noBoosts.
+    this.rules = level.rules ?? {};
     this.map = generateMap(level);
     this.waves = level.waves.slice(0, this.difficulty.waves).map(w => enlarge(w, this.difficulty.extra));
     this.gold = START_GOLD + this.bonus.gold;
-    this.maxLives = this.lives = START_LIVES + this.bonus.lives;
+    this.maxLives = this.lives = this.rules.lives ?? START_LIVES + this.bonus.lives; // a challenge's count is fixed
     this.boostsUsed = new Set(); // this wave
     this.frozen = 0; // seconds left
     this.overdrive = 0; // seconds left
@@ -83,7 +87,7 @@ export class Game {
     this.earn(this.earlyBonus);
     const wave = this.waves[this.wave++];
     this.queue = wave.groups
-      .flatMap(g => Array.from({ length: g.count }, (_, i) => ({ type: g.type, hp: (wave.toughness ?? 1) * this.difficulty.health, at: this.time + (g.delay || 0) + i * g.gap })))
+      .flatMap(g => Array.from({ length: g.count }, (_, i) => ({ type: g.type, hp: (wave.toughness ?? 1) * this.difficulty.health * this.health, at: this.time + (g.delay || 0) + i * g.gap })))
       .sort((a, b) => a.at - b.at);
     this.half = Math.floor(this.queue.length / 2); // the mines pay once this many are left to come
     this.phase = 'wave';
@@ -101,6 +105,7 @@ export class Game {
   sellValue(tower) { return Math.floor(tower.spent * SELL_RATE); }
 
   // Towers go on the paved spots, drone pads on the roof and mines on the gold patches.
+  allows(type) { return this.rules.only?.includes(type) ?? true; }
   fits(spotId, type) { return !!TOWERS[type] && this.map.spots[spotId]?.site === TOWERS[type].site; }
 
   slotCost(spotId) { return Math.round(SLOT_COST[this.map.spots[spotId].site] * this.difficulty.cost); }
@@ -116,7 +121,7 @@ export class Game {
 
   build(spotId, type) {
     const spot = this.map.spots[spotId], cost = TOWERS[type] && this.placeCost(type);
-    if (!spot || !cost || !this.fits(spotId, type) || this.over || this.locked.has(spotId) || this.towers.has(spotId) || this.gold < cost) return false;
+    if (!spot || !cost || !this.fits(spotId, type) || !this.allows(type) || this.over || this.locked.has(spotId) || this.towers.has(spotId) || this.gold < cost) return false;
     this.gold -= cost;
     const tower = { spotId, type, level: 0, spent: cost, x: spot.x, y: spot.y, angle: -Math.PI / 2, cooldown: 0, recoil: 0 };
     if (type === 'drone') tower.drone = { x: spot.x, y: spot.y, vx: 0, vy: 0, angle: -Math.PI / 2, target: null, flying: false };
@@ -147,7 +152,7 @@ export class Game {
 
   // Repairs and gold can come at any time; the others need a wave to work on.
   canBoost(id) {
-    if (this.over || this.boostsUsed.has(id)) return false;
+    if (this.over || this.rules.noBoosts || this.boostsUsed.has(id)) return false;
     if (id === 'repair') return this.lives < this.maxLives;
     return id === 'crate' || (this.phase === 'wave' && this.enemies.length > 0);
   }
@@ -178,7 +183,7 @@ export class Game {
 
   spawn(type, d = 0, toughness = 1) {
     const hp = ENEMIES[type].hp * toughness;
-    const e = { id: this.nextId++, type, ...ENEMIES[type], hp, maxHp: hp, toughness, speed: ENEMIES[type].speed * this.difficulty.speed * this.bonus.zombieSpeedRate, d, slow: 1, slowLeft: 0, hurt: 0 };
+    const e = { id: this.nextId++, type, ...ENEMIES[type], hp, maxHp: hp, toughness, speed: ENEMIES[type].speed * this.difficulty.speed * this.bonus.zombieSpeedRate * (this.rules.speed ?? 1), d, slow: 1, slowLeft: 0, hurt: 0 };
     e.summonIn = e.summon?.every;
     Object.assign(e, this.map.route.at(d));
     this.enemies.push(e);

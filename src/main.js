@@ -1,10 +1,11 @@
 // Connects the rules, the drawing and the controls.
-import level from '../levels/level1.js';
+import { node, stars } from './campaign.js';
 import { Game } from './game.js';
 import { Renderer, drawTower } from './render.js';
 import { TOWERS, ENEMIES, DIFFICULTIES } from './config.js';
 import { BOOSTS } from './progress.js';
-import { initHome, showHome, leaveHome, isHome, homeKey, focusLast } from './home.js';
+import { initHome, showHome, leaveHome, isHome, homeKey } from './home.js';
+import { worldKey, focusWorld } from './world.js';
 import { icon } from './icons.js';
 import * as sound from './sound.js';
 import * as save from './save.js';
@@ -12,12 +13,15 @@ import * as save from './save.js';
 const $ = id => document.getElementById(id);
 const STEP = 1 / 60;
 const types = Object.keys(TOWERS);
-let game, renderer, difficulty = 'medium', speed = 1, paused = false, stock = save.boosts(), bannerTimer;
+let game, renderer, here = save.at(), difficulty = 'medium', speed = 1, paused = false, stock = save.boosts(), bannerTimer;
 // selected: chosen spot id. armed: tower type waiting for a spot. preview: type under the pointer.
 const ui = { selected: null, armed: null, hover: null, preview: null };
 
 function newGame() {
+  const { level } = node(here);
   game = new Game(level, difficulty, save.upgrades());
+  $('map').setAttribute('aria-label', `Bird's-eye map of ${level.name}. Press Q and E to move between tower spots.`);
+  for (const b of $('shop').children) b.hidden = !game.allows(b.dataset.type);
   stock = save.boosts();
   renderer = new Renderer($('map'), game.map);
   Object.assign(ui, { selected: null, armed: null, hover: null, preview: null });
@@ -29,16 +33,17 @@ function newGame() {
 }
 
 function goHome() {
-  newGame();
+  here = save.at();
   showHome('play');
-  focusLast();
+  focusWorld();
 }
 
-function choose(id) {
+function choose(nodeId, id) {
+  here = nodeId;
   difficulty = id;
   leaveHome();
   newGame();
-  banner(DIFFICULTIES[id].name);
+  banner(`${game.name}: ${DIFFICULTIES[id].name}`);
 }
 
 function fit() {
@@ -180,7 +185,8 @@ for (const [id, b] of Object.entries(BOOSTS)) {
 // ---------- Controls ----------
 
 function tryBuild(spot, type) {
-  if (!game.fits(spot, type)) banner(`${TOWERS[type].name}: pick ${placeFor(type)}`);
+  if (!game.allows(type)) banner('Not allowed in this challenge');
+  else if (!game.fits(spot, type)) banner(`${TOWERS[type].name}: pick ${placeFor(type)}`);
   else if (game.build(spot, type)) {
     ui.selected = spot; ui.armed = null; ui.preview = null;
   } else if (!game.over) banner(`You need ${game.placeCost(type)} gold`);
@@ -238,7 +244,11 @@ addEventListener('keydown', ev => {
   sound.unlock();
   if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
   const k = ev.key.toLowerCase(), n = game.map.spots.length;
-  if (isHome()) { homeKey(k); return; }
+  if (isHome()) {
+    if (worldKey(ev.key)) ev.preventDefault();
+    else homeKey(k);
+    return;
+  }
   if (types[k - 1]) pickType(types[k - 1]);
   else if (k === 'q' || k === 'e') { // walk through the spots without a mouse
     ui.selected = ui.selected === null ? 0 : (ui.selected + (k === 'e' ? 1 : n - 1)) % n;
@@ -264,8 +274,13 @@ function handle(e) {
   if (e.type === 'leak') { $('livesBox').classList.remove('hit'); void $('livesBox').offsetWidth; $('livesBox').classList.add('hit'); }
   if (e.type === 'won' || e.type === 'lost') {
     const won = e.type === 'won';
-    text('endTitle', won ? 'The farm still stands' : 'The farm has fallen');
+    const earned = won ? stars(game.lives, game.maxLives) : 0;
+    if (won) save.recordWin(here, earned, difficulty);
+    text('endTitle', won ? `${game.name} is safe` : `${game.name} has fallen`);
     text('endText', won ? `You beat ${game.difficulty.name}.` : `You lost on ${game.difficulty.name}.`);
+    $('endStars').hidden = !won;
+    $('endStars').innerHTML = `${'★'.repeat(earned)}<em>${'★'.repeat(3 - earned)}</em>`;
+    $('endStars').setAttribute('aria-label', `${earned} of 3 stars`);
     const seconds = Math.round(game.time);
     $('endList').replaceChildren(...[
       ['Gold Earned', game.earned],
@@ -301,6 +316,7 @@ function frame(now) {
 }
 
 initHome(choose);
+newGame(); // the loop always has a game, even behind the level map
 goHome();
 new ResizeObserver(fit).observe($('stage'));
 requestAnimationFrame(frame);

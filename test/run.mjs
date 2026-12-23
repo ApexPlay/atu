@@ -4,6 +4,7 @@ import { Game, enlarge } from '../src/game.js';
 import { generateMap, PATH, SPOT, FLAT } from '../src/mapgen.js';
 import { TOWERS, DIFFICULTIES } from '../src/config.js';
 import { UPGRADES, BOOSTS } from '../src/progress.js';
+import { NODES, node, stars, isOpen, better, walk } from '../src/campaign.js';
 import level from '../levels/level1.js';
 
 const a = generateMap(level), b = generateMap(level);
@@ -166,6 +167,44 @@ assert.equal(count(enlarge({ groups: [{ type: 'walker', count: 8 }] }, 10)), 8, 
   assert.deepEqual(save.upgrades(), ['doors', 'walls']);
   store.set('against-the-undead', '{"crystals":-5,"upgrades":["nope","doors"],"boosts":7}');
   assert.deepEqual([save.crystals(), save.upgrades(), save.boosts().strike], [0, ['doors'], 0]);
+}
+
+// The level map
+{
+  assert.equal(new Set(NODES.map(n => n.id)).size, NODES.length);
+  assert.equal(NODES.filter(n => n.challenge).length, 4);
+  for (const n of NODES) {
+    if (n.from) assert.ok(node(n.from), `${n.id} hangs off a real node`);
+    const g = new Game(n.level, 'medium');
+    assert.equal(g.map.spots.filter(s => s.site === 'gold').length, 4, `${n.id} has its gold`);
+    assert.equal(g.map.spots.filter(s => s.site === 'ground').length, 12);
+  }
+  assert.deepEqual([stars(20, 20), stars(18, 20), stars(17, 20), stars(10, 20), stars(9, 20), stars(1, 1)], [3, 3, 2, 2, 1, 3]);
+  assert.ok(isOpen(node('farm'), {}) && !isOpen(node('creek'), {}) && isOpen(node('guns'), { creek: {} }));
+  assert.deepEqual(better({ stars: 3, difficulty: 'easy' }, 1, 'hard'), { stars: 3, difficulty: 'hard' });
+  assert.deepEqual(better({ stars: 1, difficulty: 'hard' }, 2, 'easy'), { stars: 2, difficulty: 'hard' });
+  assert.deepEqual(walk('farm', 'guns'), ['creek', 'guns']);
+  assert.deepEqual(walk('guns', 'orchard'), ['creek', 'orchard']);
+  assert.deepEqual(walk('creek', 'farm'), ['farm']);
+
+  const guns = new Game(node('guns').level);
+  guns.gold = 999;
+  assert.equal(guns.build(0, 'mortar'), false);
+  assert.ok(guns.build(0, 'gunner'));
+  assert.equal(new Game(node('last').level, 'medium', ['doors']).lives, 1, 'upgrades add no lives to Last Stand');
+  const rush = new Game(node('stampede').level); rush.spawn('walker');
+  assert.equal(rush.enemies[0].speed, 44 * 1.35);
+  const shut = new Game(node('lockdown').level); shut.startWave(); shut.update(0.1);
+  assert.equal(shut.useBoost('crate'), false);
+  assert.equal(shut.locked.size, 9); // 8 ground slots and a roof space
+
+  const save = await import('../src/save.js');
+  assert.deepEqual([save.won(), save.at()], [{}, 'farm']);
+  save.recordWin('farm', 2, 'medium');
+  save.recordWin('farm', 1, 'hard');
+  save.moveTo('creek');
+  assert.deepEqual(save.won(), { farm: { stars: 2, difficulty: 'hard' } });
+  assert.equal(save.at(), 'creek');
 }
 
 // Gold mines

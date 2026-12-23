@@ -1,6 +1,8 @@
 // What the player keeps between games. It lives in this browser only.
 // Other games share the apexplay.github.io address, so the key is named after this one.
 import { UPGRADES, BOOSTS, unlocked } from './progress.js';
+import { NODES, better } from './campaign.js';
+import { DIFFICULTIES } from './config.js';
 
 const KEY = 'against-the-undead';
 let memory = { crystals: 0 }; // used when the browser refuses storage
@@ -14,6 +16,10 @@ function read() {
   return {
     crystals: whole(saved.crystals),
     upgrades: Array.isArray(saved.upgrades) ? [...new Set(saved.upgrades)].filter(id => Object.hasOwn(UPGRADES, id)) : [],
+    // Best result on each node of the level map.
+    won: Object.fromEntries(NODES.map(n => [n.id, saved.won?.[n.id]])
+      .filter(([, w]) => [1, 2, 3].includes(w?.stars) && Object.hasOwn(DIFFICULTIES, w.difficulty))),
+    at: NODES.some(n => n.id === saved.at) ? saved.at : NODES[0].id, // where the player stands
     boosts: Object.fromEntries(Object.keys(BOOSTS).map(id => [id, whole(saved.boosts?.[id])])),
   };
 }
@@ -26,6 +32,15 @@ function write(next) {
 export const crystals = () => read().crystals;
 export const upgrades = () => read().upgrades;
 export const boosts = () => read().boosts;
+
+export const won = () => read().won;
+export const at = () => read().at;
+export const moveTo = id => write({ ...read(), at: id });
+
+export function recordWin(id, stars, difficulty) {
+  const s = read();
+  write({ ...s, won: { ...s.won, [id]: better(s.won[id], stars, difficulty) } });
+}
 
 export function addCrystals(amount) {
   const s = read();

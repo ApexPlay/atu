@@ -1,17 +1,17 @@
-// The home screen: pick a difficulty, spend crystals on the skill tree, or stock up on boosts.
+// The home screen: travel the level map, spend crystals on the skill tree, or stock up on boosts.
 import { DIFFICULTIES } from './config.js';
 import { UPGRADES, BOOSTS, unlocked, bonuses } from './progress.js';
 import { rng } from './mapgen.js';
 import { icon } from './icons.js';
 import * as save from './save.js';
 import * as sound from './sound.js';
+import { buildWorld, refreshWorld, shown } from './world.js';
 
 const $ = id => document.getElementById(id);
 const TABS = ['play', 'upgrades', 'boosts'];
 const ROWS = 5;
 const START = [50, 0]; // where the farmhouse sits in the tree
 let chosen = null; // upgrade shown in the bar under the tree
-let last = 'medium';
 
 export const isHome = () => !!document.body.dataset.home;
 
@@ -24,6 +24,7 @@ export function showHome(tab = 'play') {
   }
   refreshHome();
   if (tab === 'upgrades') paintSpace();
+  if (tab === 'play') refreshWorld();
 }
 
 export function leaveHome() {
@@ -38,7 +39,7 @@ function refreshHome() {
   const extra = bonuses(owned).crystals;
   for (const b of $('levels').children) {
     const d = DIFFICULTIES[b.dataset.level], each = d.crystals + extra;
-    b.lastChild.textContent = `${each} crystal${each > 1 ? 's' : ''} per wave, ${d.winCrystals} more for winning`;
+    b.querySelector('.reward').textContent = `${each} crystal${each > 1 ? 's' : ''} per wave, ${d.winCrystals} more for winning`;
   }
 
   for (const b of $('stars').children) {
@@ -78,6 +79,7 @@ function element(tag, props = {}, ...children) {
   return e;
 }
 
+// The four choices offered on entering a node.
 function buildDifficulties(onPlay) {
   const percent = (value, more, less) => (value === 1 ? null : `${Math.round(Math.abs(value - 1) * 100)}% ${value > 1 ? more : less}`);
   for (const [id, d] of Object.entries(DIFFICULTIES)) {
@@ -88,7 +90,7 @@ function buildDifficulties(onPlay) {
       percent(d.speed, 'faster zombies', 'slower zombies'),
       d.extra ? `${d.extra}% more zombies` : null,
     ].filter(Boolean).join(', ') + (id === 'medium' ? ', standard prices and zombies' : '');
-    const b = element('button', { onclick: () => { last = id; onPlay(id); } },
+    const b = element('button', { onclick: () => onPlay(shown(), id) },
       element('b', { textContent: d.name }), element('small', { textContent: note }), element('small', { className: 'reward' }));
     b.dataset.level = id;
     $('levels').append(b);
@@ -197,6 +199,7 @@ function paintSpace() {
 
 export function initHome(onPlay) {
   buildDifficulties(onPlay);
+  buildWorld();
   buildTree();
   buildStall();
   for (const t of TABS) $(`tab-${t}`).onclick = () => showHome(t);
@@ -212,7 +215,6 @@ export function initHome(onPlay) {
 
 export function homeKey(key) {
   const id = Object.keys(DIFFICULTIES)[key - 1];
-  if (id && document.body.dataset.home === 'play') $('levels').querySelector(`[data-level=${id}]`).click();
+  if (id && !$('choose').hidden) $('levels').querySelector(`[data-level=${id}]`).click();
 }
 
-export const focusLast = () => $('levels').querySelector(`[data-level=${last}]`).focus();

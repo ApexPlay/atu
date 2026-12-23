@@ -15,7 +15,9 @@ It is made to be served from GitHub Pages at `apexplay.github.io/atu`; all paths
 | `src/mapgen.js` | Turns a level into a map and grows its terrain from the seed |
 | `src/game.js` | The rules: waves, movement, shooting, gold. No drawing |
 | `src/render.js` | All the drawing |
-| `src/home.js` | The home screen: difficulties, skill tree and boost shop |
+| `src/campaign.js` | The level map's nodes, stars and unlocking |
+| `src/world.js` | Draws the level map and moves the player on it |
+| `src/home.js` | The home screen: map, difficulty choice, skill tree and boost shop |
 | `src/progress.js` | The upgrades and boosts, with prices and effects |
 | `src/icons.js` | Pictures for upgrades and boosts |
 | `src/save.js` | Crystals, upgrades and boosts a player owns, stored in their browser |
@@ -26,12 +28,19 @@ It is made to be served from GitHub Pages at `apexplay.github.io/atu`; all paths
 
 - Change `seed` for different terrain around the same path and spots.
 - `path` legs must be straight. `spots` must be on free land; the game reports an error if one is not.
-- For a new level, copy `levels/level1.js` and import it in `src/main.js`.
+- For a new level, copy `levels/level2.js` and add a node for it in `src/campaign.js`.
 
 ## Crystals
 
 Every wave beaten pays `crystals` for the chosen difficulty, and winning adds `winCrystals`. Both are
 in `DIFFICULTIES`. They are saved as each wave ends, win or lose.
+
+## The level map
+
+`src/campaign.js` lists the nodes: six on the main trail and four challenges that branch off it.
+Winning a node, on any difficulty, opens the ones after it. A win earns up to three stars: three for
+keeping 90% of your lives, two for half, one for winning at all. A challenge replays a map under
+`rules` (tower types allowed, lives, zombie speed, no boosts).
 
 ## Upgrades and boosts
 

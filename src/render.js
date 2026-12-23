@@ -233,10 +233,11 @@ function paintScenery(c, map) {
   const each = fn => { for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) fn(get(x, y), (x + 0.5) * T, (y + 0.5) * T, x, y); };
 
   // Ground: broad soft patches, then tufts of dry grass
-  c.fillStyle = '#7f8650'; c.fillRect(0, 0, width, height);
+  const [soil, dark, pale] = level.ground ?? ['#7f8650', '#6a7544', '#9a985c'];
+  c.fillStyle = soil; c.fillRect(0, 0, width, height);
   for (let i = 0; i < 90; i++) {
     c.globalAlpha = 0.16;
-    oval(c, r() * width, r() * height, 30 + r() * 70, 20 + r() * 45, r() < 0.5 ? '#6a7544' : '#9a985c', r() * 3);
+    oval(c, r() * width, r() * height, 30 + r() * 70, 20 + r() * 45, r() < 0.5 ? dark : pale, r() * 3);
   }
   c.globalAlpha = 1; c.lineWidth = 1.4; c.lineCap = 'round';
   for (let i = 0; i < 650; i++) {
