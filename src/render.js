@@ -100,6 +100,7 @@ export class Renderer {
     for (const e of [...game.enemies].sort((a, b) => a.radius - b.radius)) drawZombie(c, e, this.clock);
     for (const t of game.towers.values()) drawTower(c, t);
     this.drawShells(c, game);
+    for (const t of game.towers.values()) if (t.drone) drawDrone(c, t.drone, t.level, this.clock);
     this.drawFx(c, dt);
     for (const e of game.enemies) if (e.hp < e.maxHp) {
       this.upright(e.x, e.y, k => {
@@ -125,7 +126,7 @@ export class Renderer {
     const pulse = 0.5 + 0.5 * Math.sin(this.clock * 3.2);
     for (const s of this.map.spots) {
       if (game.towers.has(s.id)) continue;
-      const ready = ui.armed || (game.phase === 'ready' && !game.towers.size);
+      const ready = ui.armed ? game.fits(s.id, ui.armed) : !s.roof && game.phase === 'ready' && !game.towers.size;
       if (!ready && s.id !== ui.hover) continue;
       c.strokeStyle = `rgba(255,233,168,${ready ? 0.45 + pulse * 0.5 : 0.9})`;
       c.lineWidth = 2.5;
@@ -134,11 +135,12 @@ export class Renderer {
     const at = chosen || (ui.armed && this.map.spots[ui.hover]);
     if (!at) return;
     const tower = game.towers.get(at.id);
-    const type = tower ? tower.type : ui.preview || ui.armed;
+    const wanted = ui.preview || ui.armed;
+    const type = tower ? tower.type : game.fits(at.id, wanted) ? wanted : null;
     if (type) {
-      const r = TOWERS[type].levels[tower ? tower.level : 0].range;
+      const from = tower?.drone ?? at, r = TOWERS[type].levels[tower ? tower.level : 0].range;
       c.fillStyle = 'rgba(255,240,200,.13)'; c.strokeStyle = 'rgba(255,240,200,.75)'; c.lineWidth = 1.5;
-      c.beginPath(); c.arc(at.x, at.y, r, 0, TAU); c.fill(); c.stroke();
+      c.beginPath(); c.arc(from.x, from.y, r, 0, TAU); c.fill(); c.stroke();
     }
     c.strokeStyle = '#fff3cf'; c.lineWidth = 3;
     c.beginPath(); c.roundRect(at.x - 22, at.y - 22, 44, 44, 10); c.stroke();
@@ -162,7 +164,8 @@ export class Renderer {
     for (const f of this.fx) {
       const p = f.t / f.life, q = 1 - p;
       if (f.kind === 'tracer') {
-        const a = Math.atan2(f.y - f.y0, f.x - f.x0), x = f.x0 + Math.cos(a) * 24, y = f.y0 + Math.sin(a) * 24;
+        const a = Math.atan2(f.y - f.y0, f.x - f.x0), muzzle = f.tower === 'drone' ? 11 : 24;
+        const x = f.x0 + Math.cos(a) * muzzle, y = f.y0 + Math.sin(a) * muzzle;
         c.strokeStyle = `rgba(255,236,170,${q})`; c.lineWidth = 2;
         c.beginPath(); c.moveTo(x, y); c.lineTo(f.x, f.y); c.stroke();
         disc(c, x, y, 5 * q, '#fff2b8');
@@ -252,6 +255,7 @@ function paintScenery(c, map) {
 
   // Tower spots: a paved square
   for (const s of map.spots) {
+    if (s.roof) continue;
     box(c, s.x - 18, s.y - 16, 42, 42, SHADOW, 8);
     box(c, s.x - 21, s.y - 21, 42, 42, '#6f6a66', 8);
     box(c, s.x - 20, s.y - 21, 40, 39, '#aaa297', 7);
@@ -271,6 +275,7 @@ function paintScenery(c, map) {
   each((t, x, y) => { if (t === ROCK) rock(c, x, y, r); });
   crypt(c, map.start.x, map.start.y);
   farmhouse(c, map.end.x, map.end.y);
+  roofSpots(c, map.spots);
   each((t, x, y, i, j) => {
     if (t !== TREE) return;
     // Lean away from the path so that no crown hangs over the walkers.
@@ -361,9 +366,18 @@ function farmhouse(c, x, y) {
   // porch roof lamp and door
   box(c, x - 46, y - 13, 9, 26, '#ffd982', 2); disc(c, x - 50, y - 20, 4, '#ffe9a8'); disc(c, x - 50, y + 20, 4, '#ffe9a8');
   // chimney
-  box(c, x + 34, y - 34, 26, 26, SHADOW, 2); box(c, x + 28, y - 42, 24, 24, '#8a8078', 2); box(c, x + 33, y - 37, 14, 14, '#2a2222', 2);
+  box(c, x - 18, y + 28, 24, 24, SHADOW, 2); box(c, x - 24, y + 20, 24, 24, '#8a8078', 2); box(c, x - 19, y + 25, 14, 14, '#2a2222', 2);
   // skylights
-  for (const i of [-14, 10]) { box(c, x + i, y - 42, 15, 19, '#4a1a14', 2); box(c, x + i + 2, y - 40, 11, 15, '#ffd982', 1); c.fillStyle = '#4a1a14'; c.fillRect(x + i + 6.5, y - 40, 2, 15); }
+  for (const i of [-27, -8]) { box(c, x + i, y - 42, 15, 19, '#4a1a14', 2); box(c, x + i + 2, y - 40, 11, 15, '#ffd982', 1); c.fillStyle = '#4a1a14'; c.fillRect(x + i + 6.5, y - 40, 2, 15); }
+}
+
+// Two flat patches in the shingles show where drone pads can go.
+function roofSpots(c, spots) {
+  for (const s of spots) if (s.roof) {
+    box(c, s.x - 20, s.y - 20, 40, 40, '#4a1a14', 5); box(c, s.x - 17, s.y - 17, 34, 34, '#7a4a36', 3);
+    c.strokeStyle = '#5c3426'; c.lineWidth = 1.5;
+    for (const i of [-8.5, 0, 8.5]) { c.beginPath(); c.moveTo(s.x - 17, s.y + i); c.lineTo(s.x + 17, s.y + i); c.stroke(); }
+  }
 }
 
 // ---------- Moving things ----------
@@ -408,6 +422,30 @@ function drawZombie(c, e, clock) {
   c.restore();
 }
 
+function drawDrone(c, d, level, clock) {
+  const up = d.flying ? 1 : 0, bob = up * Math.sin(clock * 5 + d.y * 0.02) * 1.2;
+  c.save();
+  c.translate(d.x, d.y);
+  const parts = shade => {
+    for (const [i, [a, b]] of [[10, 9], [10, -9], [-9, 9], [-9, -9]].entries()) {
+      c.strokeStyle = shade || '#3a4148'; c.lineWidth = 3; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(0, 0); c.lineTo(a, b); c.stroke();
+      if (shade) { disc(c, a, b, 6, shade); continue; }
+      disc(c, a, b, 6.4, up ? 'rgba(226,238,240,.5)' : 'rgba(226,238,240,.18)');
+      c.save(); c.translate(a, b); c.rotate(up * clock * 38 + i); box(c, -6, -0.9, 12, 1.8, '#dfe6e6', 1); c.restore();
+      disc(c, a, b, 1.8, '#23282c');
+    }
+  };
+  c.save(); c.translate(2 + up * 9, 2 + up * 11); c.rotate(d.angle); parts('rgba(26,22,20,.28)'); c.restore();
+  c.translate(0, bob);
+  c.rotate(d.angle);
+  parts();
+  for (const o of level === 2 ? [-2.8, 2.8] : [0]) box(c, 5, o - 1.4, 10, 2.8, '#23282c', 1);
+  box(c, -8, -5.5, 16, 11, '#c9d2d2', 4); box(c, -8, -5.5, 16, 4, '#eef3ef', 4);
+  disc(c, 3.5, 0, 2.8, '#d8412f'); disc(c, 4, -0.7, 1, '#ffc2b5');
+  c.restore();
+}
+
 export function drawTower(c, t) {
   const L = t.level, kick = t.recoil * 4;
   c.save();
@@ -420,6 +458,13 @@ export function drawTower(c, t) {
     c.rotate(t.angle);
     for (const o of L === 2 ? [-3.5, 3.5] : [0]) { box(c, 2 - kick, o - 2.4, 21, 4.8, '#2c2b30', 1); box(c, 2 - kick, o - 2.4, 21, 1.6, '#6d6b74', 1); }
     oval(c, -1, 0, 6, 9, '#3f5a6b'); disc(c, 0, 0, 5.8, '#2f4552'); disc(c, -1, -1, 4.2, L === 2 ? '#d8412f' : '#5c8296');
+  } else if (t.type === 'drone') {
+    box(c, -17, -15, 38, 38, SHADOW, 5);
+    box(c, -19, -19, 38, 38, '#3a4148', 5); box(c, -18, -18, 36, 34, '#566068', 4);
+    c.strokeStyle = '#ffd45e'; c.lineWidth = 2;
+    c.beginPath(); c.arc(0, -1, 13, 0, TAU); c.stroke();
+    for (const [a, b] of [[-15, -15], [15, -15], [-15, 14], [15, 14]]) disc(c, a, b, 1.8, L ? '#ff8d7a' : '#c9d2d2');
+    if (!t.drone) drawDrone(c, { x: 0, y: -1, angle: t.angle, flying: false }, L, 0);
   } else if (t.type === 'mortar') {
     disc(c, 4, 5, 18, SHADOW);
     for (let i = 0; i < 9; i++) { // ring of sandbags

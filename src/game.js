@@ -59,11 +59,16 @@ export class Game {
   upgradeCost(tower) { return TOWERS[tower.type].levels[tower.level + 1]?.cost ?? null; }
   sellValue(tower) { return Math.floor(tower.spent * SELL_RATE); }
 
+  // Drone pads go on the roof and nowhere else; every other tower goes on the ground.
+  fits(spotId, type) { return !!TOWERS[type] && this.map.spots[spotId]?.roof === !!TOWERS[type].roof; }
+
   build(spotId, type) {
     const spot = this.map.spots[spotId], cost = TOWERS[type] && this.placeCost(type);
-    if (!spot || !cost || this.over || this.towers.has(spotId) || this.gold < cost) return false;
+    if (!spot || !cost || !this.fits(spotId, type) || this.over || this.towers.has(spotId) || this.gold < cost) return false;
     this.gold -= cost;
-    this.towers.set(spotId, { spotId, type, level: 0, spent: cost, x: spot.x, y: spot.y, angle: -Math.PI / 2, cooldown: 0, recoil: 0 });
+    const tower = { spotId, type, level: 0, spent: cost, x: spot.x, y: spot.y, angle: -Math.PI / 2, cooldown: 0, recoil: 0 };
+    if (type === 'drone') tower.drone = { x: spot.x, y: spot.y, vx: 0, vy: 0, angle: -Math.PI / 2, target: null, flying: false };
+    this.towers.set(spotId, tower);
     this.emit('build', { x: spot.x, y: spot.y });
     return true;
   }
@@ -139,7 +144,44 @@ export class Game {
     }
   }
 
+  // The drone picks the zombie closest to the farmhouse, leaving alone one that the other drone
+  // is already on if there is a choice, and keeps after it until it is gone.
+  runDrone(t, dt) {
+    const s = this.stats(t), d = t.drone;
+    t.cooldown = Math.max(0, t.cooldown - dt);
+    if (!d.target || d.target.gone) {
+      const taken = new Set([...this.towers.values()].filter(o => o !== t && o.drone).map(o => o.drone.target));
+      const alive = this.enemies.filter(e => !e.gone).sort((a, b) => b.d - a.d);
+      d.target = alive.find(e => !taken.has(e)) ?? alive[0] ?? null;
+    }
+    const e = d.target;
+    // Hover beside the zombie, the two drones on opposite sides, or head home to the pad.
+    const side = t.spotId % 2 ? 1 : -1;
+    const goal = e ? { x: e.x - Math.sin(e.angle) * 42 * side, y: e.y + Math.cos(e.angle) * 42 * side } : t;
+    const gx = goal.x - d.x, gy = goal.y - d.y, far = Math.hypot(gx, gy);
+    d.flying = !!e || far > 2;
+    if (!d.flying) {
+      Object.assign(d, { x: t.x, y: t.y, vx: 0, vy: 0 });
+      return;
+    }
+    const pace = Math.min(s.fly, far * 3) / (far || 1), grip = Math.min(1, dt * 5);
+    d.vx += (gx * pace - d.vx) * grip;
+    d.vy += (gy * pace - d.vy) * grip;
+    d.x += d.vx * dt;
+    d.y += d.vy * dt;
+    if (!e) {
+      if (far > 12) d.angle = Math.atan2(gy, gx);
+      return;
+    }
+    d.angle = Math.atan2(e.y - d.y, e.x - d.x);
+    if (t.cooldown > 0 || Math.hypot(e.x - d.x, e.y - d.y) > s.range) return;
+    t.cooldown = 1 / s.rate;
+    this.emit('shot', { tower: 'drone', x0: d.x, y0: d.y, x: e.x, y: e.y });
+    this.hit(e, s.damage);
+  }
+
   runTower(t, dt) {
+    if (t.drone) { this.runDrone(t, dt); return; }
     const s = this.stats(t);
     t.cooldown -= dt;
     t.recoil = Math.max(0, t.recoil - dt * 6);

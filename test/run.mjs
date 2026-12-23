@@ -71,6 +71,39 @@ for (const id of Object.keys(DIFFICULTIES)) for (const [n, p] of Object.entries(
 }
 console.table(byLevel);
 
+// Drone pads
+{
+  const g = new Game(level), roof = g.map.spots.filter(s => s.roof).map(s => s.id);
+  assert.equal(roof.length, 2, 'two pads at most');
+  g.gold = 2000;
+  assert.equal(g.build(0, 'drone'), false, 'no drone pads on the ground');
+  assert.equal(g.build(roof[0], 'gunner'), false, 'no gunners on the roof');
+  assert.ok(g.build(roof[0], 'drone') && g.build(roof[1], 'drone'));
+  g.startWave();
+  const [a, b] = roof.map(id => g.towers.get(id));
+  let split = false;
+  for (let i = 0; i < 60 * 60 && g.phase === 'wave'; i++) {
+    g.update(1 / 60);
+    if (a.drone.target && b.drone.target && a.drone.target !== b.drone.target) split = true;
+  }
+  assert.equal(g.kills, 8, 'two drones clear wave 1 alone');
+  assert.ok(split, 'the drones take different zombies');
+  for (let i = 0; i < 60 * 15; i++) g.update(1 / 60);
+  assert.ok(!a.drone.flying && a.drone.x === a.x, 'the drone lands back on its pad');
+
+  const h = new Game(level);
+  h.gold = 300; h.build(roof[0], 'drone');
+  h.spawn('runner', 0, 1000);
+  const { drone } = h.towers.get(roof[0]), prey = h.enemies[0];
+  let reached = 0, lost = 0;
+  for (let i = 0; i < 60 * 12; i++) {
+    h.update(1 / 60);
+    const near = Math.hypot(prey.x - drone.x, prey.y - drone.y) < 85;
+    if (near) reached++; else if (reached) lost++;
+  }
+  assert.ok(reached > 200 && lost === 0, 'once it catches a runner, the drone never falls behind');
+}
+
 const g = new Game(level);
 assert.equal(g.build(0, 'gunner'), true);
 assert.equal(g.build(0, 'gunner'), false, 'one tower per spot');

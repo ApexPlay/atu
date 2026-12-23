@@ -45,6 +45,18 @@ export const TOWERS = {
       { cost: 95, range: 140, damage: 14, rate: 1.2, splash: 50, slow: 0.4, slowTime: 2.4 },
     ],
   },
+  // Sits on the farmhouse roof, which has room for two. Its drone flies anywhere on the map at
+  // `fly` units a second, stays with one zombie until it drops, and shoots from within `range`.
+  drone: {
+    name: 'Drone pad',
+    blurb: 'Hunts zombies anywhere',
+    roof: true,
+    levels: [
+      { cost: 300, range: 85, damage: 12, rate: 3, fly: 130 },
+      { cost: 220, range: 95, damage: 21, rate: 3.3, fly: 150 },
+      { cost: 320, range: 105, damage: 34, rate: 3.6, fly: 170 },
+    ],
+  },
 };
 
 // `lives` is what a zombie costs you if it reaches the farmhouse.

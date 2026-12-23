@@ -4,6 +4,9 @@ import { TILE } from './config.js';
 
 export const FLAT = 0, PATH = 1, SPOT = 2, BUILDING = 3, TREE = 4, WATER = 5, ROCK = 6, GRAVE = 7;
 
+// Where the two drone pads fit on the farmhouse roof, measured from the end of the path.
+const ROOF = [[38, -31], [38, 31]];
+
 export function rng(seed) {
   let a = seed >>> 0;
   return () => {
@@ -120,11 +123,16 @@ export function generateMap(level) {
   free().sort((a, b) => Math.hypot(a[0] - sc, a[1] - sr) - Math.hypot(b[0] - sc, b[1] - sr))
     .slice(0, terrain.graves).forEach(([c, r]) => set(c, r, GRAVE));
 
+  const end = centre(path[path.length - 1]);
+  const places = [
+    ...spots.map(s => ({ ...centre(s), roof: false })),
+    ...ROOF.map(([x, y]) => ({ x: end.x + x, y: end.y + y, roof: true })),
+  ];
   return {
     level, cols, rows, tiles, get,
     width: cols * TILE, height: rows * TILE,
     route: buildRoute(path),
-    spots: spots.map((s, id) => ({ id, ...centre(s) })),
-    start: centre(path[0]), end: centre(path[path.length - 1]),
+    spots: places.map((s, id) => ({ id, ...s })),
+    start: centre(path[0]), end,
   };
 }

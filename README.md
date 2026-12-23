@@ -24,6 +24,11 @@ It is made to be served from GitHub Pages at `apexplay.github.io/atu`; all paths
 - `path` legs must be straight. `spots` must be on free land; the game reports an error if one is not.
 - For a new level, copy `levels/level1.js` and import it in `src/main.js`.
 
+## Drone pads
+
+A tower with `roof: true` in `src/config.js` only fits on the farmhouse roof, which has two spaces
+(`ROOF` in `src/mapgen.js`). Each pad launches one drone that follows a zombie and shoots it.
+
 ## Difficulty
 
 The player picks Easy, Medium, Hard or Nightmare when the game opens. `DIFFICULTIES` in
@@ -34,4 +39,4 @@ Medium plays the level file exactly as written. Extra zombies are rounded down p
 
 `1` to `4` choose a difficulty when asked. In the game:
 
-`1` `2` `3` choose a tower, `Q` `E` move between spots, `U` upgrade, `X` sell, `N` send the wave, `P` pause, `Esc` deselect.
+`1` to `4` choose a tower, `Q` `E` move between spots, `U` upgrade, `X` sell, `N` send the wave, `P` pause, `Esc` deselect.

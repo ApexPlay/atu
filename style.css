@@ -70,7 +70,7 @@ nav { display: flex; gap: 8px; }
 #end p { margin: 12px 0 20px; font-size: 19px; }
 
 footer { display: grid; grid-template-columns: minmax(0, 1fr) 230px; gap: 10px 16px; padding: 10px 16px 14px; align-items: center; }
-#shop { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+#shop { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 #shop button { display: flex; align-items: center; gap: 8px; text-align: left; padding: 6px 10px 6px 6px; min-height: 68px; background: var(--panel); }
 #shop button:hover { background: var(--raised); }
 #shop button[aria-pressed=true] { background: var(--raised); box-shadow: 0 0 0 3px var(--gold); }
@@ -93,6 +93,9 @@ footer { display: grid; grid-template-columns: minmax(0, 1fr) 230px; gap: 10px 1
 #livesBox.hit { animation: hit .5s; }
 @keyframes hit { 30% { background: var(--blood); box-shadow: 0 0 0 6px var(--blood); } }
 
+@media (max-width: 1000px) {
+  #shop small { display: none; }
+}
 @media (max-width: 760px) {
   header { padding: 6px 12px; gap: 6px 14px; }
   h1 { font-size: 25px; }
@@ -105,7 +108,6 @@ footer { display: grid; grid-template-columns: minmax(0, 1fr) 230px; gap: 10px 1
   #shop { gap: 8px; }
   #shop button { min-height: 58px; padding: 4px 8px 4px 4px; }
   #shop canvas { width: 38px; height: 38px; }
-  #shop small { display: none; }
   #call { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: center; text-align: left; }
   #hint { margin: 0; }
 }
@@ -116,8 +118,9 @@ footer { display: grid; grid-template-columns: minmax(0, 1fr) 230px; gap: 10px 1
   dd { font-size: 20px; }
   nav { width: 100%; }
   nav button { flex: 1; min-height: 44px; padding: 4px; }
+  #shop button { display: grid; justify-items: center; align-content: center; gap: 1px; padding: 4px 2px; text-align: center; }
   #shop b { font-size: 16px; }
-  #shop i { font-size: 18px; }
+  #shop i { font-size: 18px; line-height: 1; }
   #shop canvas { width: 30px; height: 30px; }
   #detail { flex-wrap: wrap; }
   #detail p { flex: 1 0 100%; }
@@ -126,7 +129,7 @@ footer { display: grid; grid-template-columns: minmax(0, 1fr) 230px; gap: 10px 1
 @media (max-height: 520px) and (min-width: 600px) {
   h1 { font-size: 22px; }
   header, footer { padding-block: 4px; }
-  #hint { display: none; }
+  #hint, #shop small { display: none; }
   #choose { padding: 12px 16px; width: min(620px, 94%); }
   #choose h2 { font-size: 26px; }
   #levels { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 10px; }
