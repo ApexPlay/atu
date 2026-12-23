@@ -76,8 +76,15 @@ A tower with `site: 'roof'` in `src/config.js` only fits on the farmhouse roof, 
 
 The player picks Easy, Medium, Hard, Hardcore or Nightmare when the game opens. `DIFFICULTIES` in
 `src/config.js` sets how many waves are played (6, 11, 16, 19 or 21), how many lives you get, the price of placing
-towers, zombie health, zombie speed and the share of extra zombies. A boss comes at waves 6, 11, 16
+towers, zombie health, zombie speed, and the share of extra and of modified zombies. A boss comes at waves 6, 11, 16
 and 21, so every game ends on one. Medium plays the level file's numbers exactly as written. Extra zombies are rounded down per wave.
+
+## Modified zombies
+
+From wave 3 on, some zombies carry a modifier. `MODIFIERS` in `src/config.js` lists them. In `DIFFICULTIES`,
+`modified` is the percentage of a wave that gets one, `power` multiplies what modifiers do, and `double` is the
+chance of carrying two. A modifier's `from` is the easiest difficulty it appears on. Bosses never carry one.
+A modified zombie pays 50% more gold per modifier. Which zombies are modified is rolled anew each game.
 
 ## Keys
 

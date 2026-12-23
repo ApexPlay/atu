@@ -50,6 +50,16 @@ nav { display: flex; gap: 8px; }
 }
 #banner.show { opacity: 1; transform: translate(-50%, 0); }
 #banner.big { background: #b92f20; color: #fff; font-size: 28px; }
+/* Beside the map on wide screens. Elsewhere it is a strip under the map that keeps its height, so the map never jumps. */
+#mods { margin: 0; padding: 4px 10px 6px; min-height: 46px; list-style: none; display: flex; justify-content: center; gap: 6px; }
+[data-home] #mods { display: none; }
+@media (min-aspect-ratio: 3/2) {
+  #mods { position: absolute; left: 8px; top: 50%; transform: translateY(-50%); flex-direction: column; padding: 0; min-height: 0; gap: 5px; pointer-events: none; }
+}
+@media (max-width: 760px), (max-height: 520px) { #mods span { display: none; } }
+#mods button { pointer-events: auto; display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 3px 10px 3px 7px; font-size: 17px; background: var(--frame); }
+#mods svg { width: 20px; height: 20px; }
+#mods i { font-style: normal; color: var(--gold); }
 #bossBar { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); width: min(380px, 70%); text-align: center; background: var(--frame); border-radius: 6px; padding: 4px 10px 8px; pointer-events: none; }
 #bossBar > div { height: 10px; background: #120b0f; border-radius: 3px; overflow: hidden; }
 #bossFill { height: 100%; background: var(--blood); }

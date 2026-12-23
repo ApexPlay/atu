@@ -107,6 +107,7 @@ function describeDifficulties({ id: nodeId, level }) {
       percent(d.cost, 'pricier towers', 'cheaper towers'),
       percent(d.health, 'more zombie health', 'less zombie health'),
       percent(d.speed, 'faster zombies', 'slower zombies'),
+      `${d.modified}% of zombies modified`,
       d.extra ? `${Math.abs(d.extra)}% ${d.extra > 0 ? 'more' : 'fewer'} zombies` : null,
     ].filter(Boolean).join(', ') + (id === 'medium' ? ', standard prices and zombies' : '');
     const win = level.prize ? prize : d.winCrystals;

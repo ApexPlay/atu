@@ -2,7 +2,7 @@
 import { node, stars } from './campaign.js';
 import { Game } from './game.js';
 import { Renderer } from './render.js';
-import { TOWERS, ENEMIES, DIFFICULTIES } from './config.js';
+import { TOWERS, ENEMIES, MODIFIERS, DIFFICULTIES } from './config.js';
 import { BOOSTS } from './progress.js';
 import { initHome, showHome, leaveHome, isHome, homeKey, towerIcon } from './home.js';
 import { worldKey, focusWorld } from './world.js';
@@ -29,6 +29,7 @@ function newGame() {
   renderer = new Renderer($('map'), game.map);
   Object.assign(ui, { selected: null, armed: null, hover: null, preview: null });
   paused = false;
+  game.rollModifiers(Math.random() * 2 ** 32); // different ones every game
   $('end').hidden = true;
   $('banner').classList.remove('show');
   fit();
@@ -61,6 +62,14 @@ function banner(text, big) {
   bannerTimer = setTimeout(() => $('banner').classList.remove('show'), big ? 3200 : 2000);
 }
 
+const met = new Set(); // modifiers already explained since the page opened
+function explain(id) {
+  met.add(id);
+  banner(`${MODIFIERS[id].name}: ${MODIFIERS[id].text.toLowerCase()}`);
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(() => $('banner').classList.remove('show'), 3500);
+}
+
 // ---------- Panels ----------
 
 const text = (id, v) => { if ($(id).textContent !== String(v)) $(id).textContent = v; };
@@ -90,7 +99,19 @@ function waveSummary(wave) {
   return Object.entries(n).map(([t, c]) => (t === 'boss' ? ENEMIES.boss.name : `${c} ${ENEMIES[t].name.toLowerCase()}${c > 1 ? 's' : ''}`)).join(', ');
 }
 
+// The modifiers in the wave being fought, or in the next one during a break.
+function refreshModifiers() {
+  const n = {}, wave = game.phase === 'wave' ? game.wave - 1 : game.wave;
+  if (!game.over) for (const id of game.modifiers[wave]?.flat() ?? []) n[id] = (n[id] || 0) + 1;
+  for (const li of $('mods').children) {
+    li.hidden = !n[li.dataset.id];
+    const count = li.querySelector('i');
+    if (count.textContent !== String(n[li.dataset.id])) count.textContent = n[li.dataset.id];
+  }
+}
+
 function refresh() {
+  refreshModifiers();
   text('lives', game.lives);
   text('gold', game.gold);
   text('wave', `${game.wave} of ${game.waves.length}`);
@@ -185,6 +206,18 @@ for (const [id, b] of Object.entries(BOOSTS)) {
   $('boostBar').append(button);
 }
 
+for (const [id, m] of Object.entries(MODIFIERS)) {
+  const li = document.createElement('li'), b = document.createElement('button');
+  li.dataset.id = id;
+  b.title = m.text;
+  b.setAttribute('aria-label', `${m.name}: ${m.text.toLowerCase()}`);
+  b.innerHTML = `<svg viewBox="-7 -7 14 14" aria-hidden="true"><path d="${m.mark}" fill="${m.color}"/></svg><span></span><i></i>`;
+  b.querySelector('span').textContent = m.name;
+  b.onclick = () => explain(id);
+  li.append(b);
+  $('mods').append(li);
+}
+
 // ---------- Controls ----------
 
 function tryBuild(spot, type) {
@@ -272,6 +305,10 @@ function handle(e) {
   renderer.note(e);
   sound.play(e);
   if (e.type === 'wave') banner(e.boss ? `Boss wave: ${ENEMIES.boss.name}` : `Wave ${e.number}`, e.boss);
+  if (e.type === 'spawn') {
+    const fresh = e.mods.find(id => !met.has(id));
+    if (fresh) explain(fresh);
+  }
   if (e.type === 'crystals') save.addCrystals(e.amount); // banked at once, so closing the page loses nothing
   if (e.type === 'clear') banner(`Wave cleared: +${e.bonus} gold, +${e.crystals} crystal${e.crystals > 1 ? 's' : ''}`);
   if (e.type === 'boost') banner(BOOSTS[e.id].name);
