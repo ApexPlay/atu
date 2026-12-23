@@ -42,6 +42,10 @@ Winning a node, on any difficulty, opens the ones after it. A win earns up to th
 keeping 90% of your lives, two for half, one for winning at all. A challenge replays a map under
 `rules` (tower types allowed, lives, zombie speed, no boosts).
 
+## Towers to buy
+
+A tower in `src/config.js` with a `price` is bought once on the Towers tab, for crystals.
+
 ## Upgrades and boosts
 
 Crystals buy both, on the home screen. `src/progress.js` lists them with their prices and effects.
@@ -66,13 +70,13 @@ A tower with `site: 'roof'` in `src/config.js` only fits on the farmhouse roof, 
 
 ## Difficulty
 
-The player picks Easy, Medium, Hard or Nightmare when the game opens. `DIFFICULTIES` in
-`src/config.js` sets how many waves are played (6, 11, 16 or 21), the price of placing
+The player picks Easy, Medium, Hard, Hardcore or Nightmare when the game opens. `DIFFICULTIES` in
+`src/config.js` sets how many waves are played (6, 11, 16, 19 or 21), how many lives you get, the price of placing
 towers, zombie health, zombie speed and the share of extra zombies. A boss comes at waves 6, 11, 16
 and 21, so every game ends on one. Medium plays the level file's numbers exactly as written. Extra zombies are rounded down per wave.
 
 ## Keys
 
-`1` to `4` choose a difficulty when asked. In the game:
+`1` to `5` choose a difficulty when asked. In the game:
 
-`1` to `5` choose a tower, `Q` `E` move between spots, `U` upgrade or buy the slot, `X` sell, `N` send the wave, `P` pause, `Esc` deselect.
+the number keys choose a tower, `Q` `E` move between spots, `U` upgrade or buy the slot, `X` sell, `N` send the wave, `P` pause, `Esc` deselect.

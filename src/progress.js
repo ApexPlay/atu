@@ -4,9 +4,9 @@
 // owned first. `gives` is read by bonuses() below. Numbers ending up in *Rate multiply together,
 // the others add up.
 export const UPGRADES = {
-  doors: { name: 'Strong doors', text: '4 more lives', cost: 8, at: [17, 1], needs: [], icon: 'heart', gives: { lives: 4 } },
-  walls: { name: 'Thick walls', text: '4 more lives', cost: 24, at: [8.5, 2], needs: ['doors'], icon: 'heart', gives: { lives: 4 } },
-  gate: { name: 'Iron gate', text: '8 more lives', cost: 55, at: [8.5, 3], needs: ['walls'], icon: 'heart', gives: { lives: 8 } },
+  doors: { name: 'Strong doors', text: '4 more lives, except on Nightmare', cost: 8, at: [17, 1], needs: [], icon: 'heart', gives: { lives: 4 } },
+  walls: { name: 'Thick walls', text: '4 more lives, except on Nightmare', cost: 24, at: [8.5, 2], needs: ['doors'], icon: 'heart', gives: { lives: 4 } },
+  gate: { name: 'Iron gate', text: '8 more lives, except on Nightmare', cost: 55, at: [8.5, 3], needs: ['walls'], icon: 'heart', gives: { lives: 8 } },
   sticky: { name: 'Sticky tar', text: 'Tar slows zombies for 20% longer', cost: 20, at: [25.5, 2], needs: ['doors'], icon: 'drop', gives: { tarTimeRate: 1.2 } },
   deep: { name: 'Deep tar', text: 'Tar covers 15% more ground', cost: 45, at: [25.5, 3], needs: ['sticky'], icon: 'drop', gives: { tarSplashRate: 1.15 } },
   chill: { name: 'Grave chill', text: 'All zombies walk 3% slower', cost: 90, at: [17, 4], needs: ['gate', 'deep'], icon: 'clock', gives: { zombieSpeedRate: 0.97 } },

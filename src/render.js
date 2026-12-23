@@ -62,6 +62,8 @@ export class Renderer {
   note(e) {
     const add = f => this.fx.push({ t: 0, ...f });
     if (e.type === 'shot') add({ kind: 'tracer', life: 0.07, ...e, type: 0 });
+    if (e.type === 'flame') add({ kind: 'flame', life: 0.22, x: e.x, y: e.y, r: e.r, angle: e.angle, arc: e.arc });
+    if (e.type === 'zap') add({ kind: 'zap', life: 0.16, x: 0, y: 0, points: e.points });
     if (e.type === 'bomb') add({ kind: 'blast', life: 0.55, x: e.x, y: e.y, r: e.r });
     if (e.type === 'boost' && e.id === 'strike') add({ kind: 'flash', life: 0.35, x: 0, y: 0 });
     if (e.type === 'blast') add({ kind: 'blast', life: 0.4, x: e.x, y: e.y, r: e.r });
@@ -205,6 +207,25 @@ export class Renderer {
       } else if (f.kind === 'dust') {
         c.globalAlpha = q * 0.7;
         for (let i = 0; i < 8; i++) disc(c, f.x + Math.cos(i * 0.785) * (12 + p * 18), f.y + Math.sin(i * 0.785) * (12 + p * 18), 6 * q, '#d9c49a');
+      } else if (f.kind === 'flame') {
+        const r = rng((f.x * 7 + f.angle * 1000) | 0);
+        for (let i = 0; i < 16; i++) {
+          const a = f.angle + (r() - 0.5) * 2 * f.arc, d = 20 + r() * (f.r - 20) * (0.5 + p * 0.5);
+          c.globalAlpha = q * 0.85;
+          disc(c, f.x + Math.cos(a) * d, f.y + Math.sin(a) * d, 3 + (d / f.r) * 8, ['#ffd45e', '#f0862f', '#d8412f'][Math.floor(r() * 3)]);
+        }
+      } else if (f.kind === 'zap') {
+        const r = rng((f.t * 997 + f.points[0].x) | 0);
+        for (const [width, color] of [[6, 'rgba(120,200,255,.45)'], [2, '#eefaff']]) {
+          c.strokeStyle = color; c.lineWidth = width; c.lineJoin = 'round';
+          c.beginPath(); c.moveTo(f.points[0].x, f.points[0].y);
+          for (let i = 1; i < f.points.length; i++) {
+            const a = f.points[i - 1], b = f.points[i];
+            for (let k = 1; k < 4; k++) c.lineTo(a.x + (b.x - a.x) * k / 4 + (r() - 0.5) * 16, a.y + (b.y - a.y) * k / 4 + (r() - 0.5) * 16);
+            c.lineTo(b.x, b.y);
+          }
+          c.stroke();
+        }
       } else if (f.kind === 'flash') {
         c.globalAlpha = q * 0.45; c.fillStyle = '#fff2d0'; c.fillRect(0, 0, this.map.width, this.map.height);
       } else if (f.kind === 'ring') {
@@ -532,6 +553,27 @@ export function drawTower(c, t) {
     c.beginPath(); c.arc(0, -1, 13, 0, TAU); c.stroke();
     for (const [a, b] of [[-15, -15], [15, -15], [-15, 14], [15, 14]]) disc(c, a, b, 1.8, L ? '#ff8d7a' : '#c9d2d2');
     if (!t.drone) drawDrone(c, { x: 0, y: -1, angle: t.angle, flying: false }, L, 0);
+  } else if (t.type === 'sniper') {
+    // a sandbagged platform with a long rifle
+    box(c, -15, -15, 38, 38, SHADOW, 12);
+    disc(c, 0, 0, 19, '#4d5a3a'); disc(c, -1, -1, 16, '#6f7d50'); disc(c, 0, 0, 11, '#4d5a3a');
+    c.rotate(t.angle);
+    box(c, -4 - kick, -2, 32 + L * 2, 4, '#23282c', 1); box(c, 20 + L * 2 - kick, -3.5, 7, 7, '#23282c', 1);
+    box(c, 2 - kick, -4.5, 9, 3.5, '#8d959b', 1);
+    oval(c, -5, 0, 7, 9, '#3f4a2c'); disc(c, -4, 0, 5, L === 2 ? '#d8412f' : '#8a9a5c');
+  } else if (t.type === 'flame') {
+    box(c, -14, -14, 36, 36, SHADOW, 6);
+    box(c, -18, -18, 36, 36, '#4a3b3b', 6); box(c, -16, -16, 32, 32, '#6b5451', 5);
+    c.rotate(t.angle);
+    oval(c, -8, -6, 6, 6, '#b7533b'); oval(c, -8, 6, 6, 6, '#b7533b'); disc(c, -9, -7, 2, '#f0a58f'); disc(c, -9, 5, 2, '#f0a58f');
+    box(c, -4 - kick / 2, -4, 20, 8, '#2c2b30', 2); box(c, 14 - kick / 2, -5.5 - L, 7, 11 + L * 2, '#c99a3d', 2);
+    disc(c, 22 - kick / 2, 0, 2.5, '#ffd45e');
+  } else if (t.type === 'tesla') {
+    disc(c, 4, 5, 18, SHADOW);
+    disc(c, 0, 0, 18, '#3a4148'); disc(c, 0, 0, 15, '#566068');
+    for (const [r, color] of [[12, '#c97b3d'], [9, '#8f4f24'], [7, '#c97b3d']]) disc(c, 0, 0, r, color);
+    disc(c, 0, 0, 5.5 + L, '#bfeaf5'); disc(c, -1.5, -1.5, 2.2, '#fff');
+    for (let i = 0; i < 3 + L; i++) disc(c, Math.cos(i * TAU / (3 + L)) * 15, Math.sin(i * TAU / (3 + L)) * 15, 2.4, '#bfeaf5');
   } else if (t.type === 'mine') {
     // a timbered shaft with a loaded cart on its rails
     box(c, -15, -15, 38, 38, SHADOW, 4);

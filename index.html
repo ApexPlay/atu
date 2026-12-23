@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Against The Undead</title>
-<meta name="claude:search" content="Against The Undead is a zombie tower defense game seen from straight above. The player builds gunners, mortars and tar throwers on fixed paved spots beside winding dirt paths, adds up to two drone pads on the farmhouse roof and gold mines on gold patches, travels a level map with side challenges, picks Easy, Medium, Hard or Nightmare at each node, holds off 6 to 21 waves with bosses for up to three stars, earning crystals for a skill tree in space and a shop of one-use boosts. Olive fields, trees and ponds in a dark plum frame.">
+<meta name="claude:search" content="Against The Undead is a zombie tower defense game seen from straight above. The player builds gunners, mortars and tar throwers on fixed paved spots beside winding dirt paths, adds up to two drone pads on the farmhouse roof and gold mines on gold patches, travels a level map with side challenges, picks Easy, Medium, Hard, Hardcore or Nightmare at each node, holds off 6 to 21 waves with bosses for up to three stars, earning crystals for a skill tree in space, new towers and a shop of one-use boosts. Olive fields, trees and ponds in a dark plum frame.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Hold the farmhouse against waves of zombies in this bird's-eye tower defense game.">
 <link rel="icon" href="icon.svg">
@@ -18,6 +18,7 @@
   <div id="tabs" role="tablist" aria-label="Home screen">
     <button id="tab-play" role="tab" aria-controls="play">Map</button>
     <button id="tab-upgrades" role="tab" aria-controls="upgrades">Upgrades</button>
+    <button id="tab-towers" role="tab" aria-controls="towers">Towers</button>
     <button id="tab-boosts" role="tab" aria-controls="boosts">Boosts</button>
   </div>
   <p id="purse"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 26 12 16 30 6 12z" fill="#3fa9a3"/><path d="M16 2 21 12 16 30 11 12z" fill="#8fe8dd"/><path d="M16 2 21 12H11z" fill="#d6fff8"/></svg><b id="total">0</b> <span>crystals</span></p>
@@ -70,6 +71,13 @@
       <div id="stars"></div>
     </div></div>
     <div id="about"><p role="status"><b id="uName"></b><span id="uText"></span></p><button id="buyUpgrade" class="main"></button></div>
+  </section>
+  <section id="towers" role="tabpanel" aria-labelledby="tab-towers" hidden>
+    <div>
+      <h2>Towers</h2>
+      <p>Buy a tower once and you can build it in every game.</p>
+      <ul id="armory"></ul>
+    </div>
   </section>
   <section id="boosts" role="tabpanel" aria-labelledby="tab-boosts" hidden>
     <div>

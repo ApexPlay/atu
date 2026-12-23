@@ -1,6 +1,6 @@
 // Run with `npm test`. Checks the map and plays level 1 with a few simple strategies.
 import assert from 'node:assert/strict';
-import { Game, enlarge } from '../src/game.js';
+import { Game, enlarge, pickWaves } from '../src/game.js';
 import { generateMap, PATH, SPOT, FLAT } from '../src/mapgen.js';
 import { TOWERS, DIFFICULTIES } from '../src/config.js';
 import { UPGRADES, BOOSTS } from '../src/progress.js';
@@ -16,7 +16,9 @@ assert.throws(() => generateMap({ ...level, spots: [[6, 5]] }), /not on free lan
 assert.equal(level.waves.length, 21);
 assert.deepEqual(level.waves.flatMap((w, i) => (w.boss ? [i + 1] : [])), [6, 11, 16, 21]);
 assert.ok(level.waves.every(w => !!w.boss === w.groups.some(g => g.type === 'boss')));
-assert.deepEqual(Object.values(DIFFICULTIES).map(d => d.waves), [6, 11, 16, 21]);
+assert.deepEqual(Object.values(DIFFICULTIES).map(d => d.waves), [6, 11, 16, 19, 21]);
+assert.deepEqual(Object.values(DIFFICULTIES).map(d => d.lives), [30, 15, 10, 5, 1]);
+assert.equal(pickWaves(level.waves, 19).at(-1), level.waves[20]);
 
 // A plan is a shopping list: [spot, type] builds (buying the slot first if it is locked), [spot] upgrades.
 // The bot buys in order as gold allows.
@@ -46,15 +48,20 @@ const GOOD = [
   [2, 'gunner'], [13, 'drone'], [3, 'gunner'], [8, 'tar'], [10, 'gunner'], [4, 'gunner'], [2], [2], [10], [10],
   [3], [3], [5], [5], [4], [4], [8], [8],
 ];
+// With 5 lives or 1 there is no room for leaks, so these open differently. Found by searching.
+const PLANS = {
+  hardcore: [[9,'gunner'],[9],[0],[7],[0,'tar'],[6],[11],[9],[1,'mortar'],[0],[2],[12,'drone'],[13],[12],[7],[1],[6],[2],[11,'mortar'],[12],[6,'tar'],[3,'gunner'],[3],[10,'gunner'],[8,'tar'],[1],[5],[2,'gunner'],[13],[11],[7,'gunner'],[5,'gunner'],[8],[4],[13,'drone'],[3],[5],[4],[8],[10],[4,'gunner'],[10]],
+  nightmare: [[13],[11],[1,'gunner'],[9,'gunner'],[1],[7],[10],[2,'gunner'],[9],[3,'mortar'],[10,'tar'],[9],[11],[0,'tar'],[1],[0],[0],[12,'drone'],[12],[8,'tar'],[8],[11,'gunner'],[12],[8],[3],[13,'drone'],[2],[10],[4],[6,'mortar'],[7,'mortar'],[5,'gunner'],[7],[6],[2],[4],[5],[13],[6],[4,'gunner'],[5],[3]],
+};
 const results = {};
 for (const id of Object.keys(DIFFICULTIES)) {
-  results[`${id}, good plan`] = play(GOOD, id);
+  results[`${id}, good plan`] = play(PLANS[id] ?? GOOD, id);
   results[`${id}, four gunners`] = play([[3, 'gunner'], [1, 'gunner'], [5, 'gunner'], [6, 'gunner'], [3], [1], [5], [6], [3], [1], [5], [6]], id);
   assert.equal(results[`${id}, good plan`].phase, 'won', `${id} can be won`);
   assert.equal(play([], id).phase, 'lost');
 }
 console.table(results);
-for (const id of ['medium', 'hard', 'nightmare']) assert.equal(results[`${id}, four gunners`].phase, 'lost');
+for (const id of ['medium', 'hard', 'hardcore', 'nightmare']) assert.equal(results[`${id}, four gunners`].phase, 'lost');
 
 // Difficulty
 const count = w => w.groups.reduce((n, g) => n + g.count, 0);
@@ -63,7 +70,8 @@ for (const [id, d] of Object.entries(DIFFICULTIES)) {
   assert.equal(g.waves.length, d.waves);
   assert.ok(g.waves.at(-1).boss, `${id} ends on a boss`);
   g.waves.forEach((w, i) => {
-    assert.equal(count(w), Math.floor(count(level.waves[i]) * (100 + d.extra) / 100), `${id} wave ${i + 1} size`);
+    const full = count(pickWaves(level.waves, d.waves)[i]);
+    assert.equal(count(w), full + Math.sign(d.extra) * Math.floor(full * Math.abs(d.extra) / 100), `${id} wave ${i + 1} size`);
     assert.equal(w.groups.filter(x => x.type === 'boss').length, w.boss ? 1 : 0);
     assert.ok(w.groups.every(x => x.type !== 'boss' || x.count === 1), 'only one boss');
   });
@@ -77,7 +85,7 @@ assert.equal(count(enlarge({ groups: [{ type: 'walker', count: 8 }] }, 10)), 8, 
 // Crystals
 {
   const best = Object.values(DIFFICULTIES).map(d => d.waves * d.crystals + d.winCrystals);
-  assert.deepEqual(best, [11, 37, 83, 185]);
+  assert.deepEqual(best, [11, 37, 83, 131, 185]);
   for (const id of Object.keys(DIFFICULTIES)) assert.equal(results[`${id}, good plan`].crystals, best.shift());
   const lost = results['hard, four gunners'];
   assert.equal(lost.crystals, (lost.wave - 1) * 3, 'a loss still pays for the waves beaten');
@@ -90,7 +98,7 @@ assert.equal(count(enlarge({ groups: [{ type: 'walker', count: 8 }] }, 10)), 8, 
   assert.equal(shut('roof').length, 1);
   assert.equal(shut('gold').length, 0);
   const { id } = shut('ground')[0];
-  g.gold = 86; // 75, plus 15% on Hard
+  g.gold = 83; // 75, plus 10% on Hard
   assert.equal(g.build(id, 'gunner'), false, 'a locked slot takes no tower');
   assert.ok(g.unlock(id));
   assert.equal(g.gold, 0);
@@ -99,6 +107,8 @@ assert.equal(count(enlarge({ groups: [{ type: 'walker', count: 8 }] }, 10)), 8, 
   assert.ok(g.build(id, 'gunner') && g.sell(id) && g.build(id, 'mortar'), 'selling does not lock it again');
   assert.ok(new Game(level, 'hard').locked.has(id), 'the next game starts locked');
 }
+
+const store = new Map(); // stands in for the browser's storage
 
 // Upgrades
 {
@@ -110,14 +120,14 @@ assert.equal(count(enlarge({ groups: [{ type: 'walker', count: 8 }] }, 10)), 8, 
     assert.notEqual(shape(g), shape(plain), `${id} does something`);
   }
   const g = new Game(level, 'medium', all);
-  assert.deepEqual([g.gold, g.lives, g.placeCost('gunner')], [215, 36, 58]);
+  assert.deepEqual([g.gold, g.lives, g.placeCost('gunner')], [215, 31, 58]);
   assert.equal(g.levels.gunner[0].damage, 10.3); // 9 x 1.07 x 1.07
   g.gold = 1000; g.build(0, 'gunner');
   assert.equal(g.upgradeCost(g.towers.get(0)), 51); // 55 less 7%, rounded
   const h = new Game(level, 'medium', all);
   h.spawn('boss', h.exit - 1); h.phase = 'wave'; h.update(0.2);
   assert.equal(h.phase, 'lost', 'extra lives do not survive the boss');
-  assert.equal(play(GOOD, 'nightmare', all).phase, 'won');
+  assert.equal(play(PLANS.nightmare, 'nightmare', all).phase, 'won');
 }
 
 // Boosts
@@ -139,7 +149,7 @@ assert.equal(count(enlarge({ groups: [{ type: 'walker', count: 8 }] }, 10)), 8, 
   assert.ok(Math.abs(boss.d - at[1] - 12) < 0.1, 'the boss keeps half his speed');
   for (let i = 0; i < 60 * 5; i++) g.update(1 / 60);
   assert.ok(z.d > at[0], 'and thaws');
-  g.lives = 17; assert.ok(g.useBoost('repair')); assert.equal(g.lives, 20, 'never above the full count');
+  g.lives = 12; assert.ok(g.useBoost('repair')); assert.equal(g.lives, 15, 'never above the full count');
   const shots = fast => {
     const h = new Game(level); h.build(3, 'gunner'); h.startWave(); h.spawn('boss', 420);
     if (fast) h.useBoost('overdrive');
@@ -151,7 +161,6 @@ assert.equal(count(enlarge({ groups: [{ type: 'walker', count: 8 }] }, 10)), 8, 
 
 // Buying and saving
 {
-  const store = new Map();
   globalThis.localStorage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
   store.set('against-the-undead', '{"crystals":40}'); // a save from before upgrades existed
   const save = await import('../src/save.js');
@@ -205,6 +214,35 @@ assert.equal(count(enlarge({ groups: [{ type: 'walker', count: 8 }] }, 10)), 8, 
   save.moveTo('creek');
   assert.deepEqual(save.won(), { farm: { stars: 2, difficulty: 'hard' } });
   assert.equal(save.at(), 'creek');
+}
+
+// Bought towers, and lives per difficulty
+{
+  const g = new Game(level);
+  g.gold = 999;
+  assert.equal(g.build(0, 'tesla'), false, 'not bought yet');
+  const h = new Game(level, 'medium', [], ['tesla', 'flame', 'sniper']);
+  h.gold = 999;
+  assert.ok(h.build(0, 'tesla') && h.build(1, 'flame') && h.build(2, 'sniper'));
+  for (const type of ['tesla', 'flame', 'sniper']) {
+    const k = new Game(level, 'medium', [], [type]);
+    k.build(3, type); k.startWave();
+    for (let i = 0; i < 60 * 40; i++) k.update(1 / 60);
+    assert.ok(k.kills > 0, `${type} kills`);
+  }
+  const all = Object.keys(UPGRADES);
+  assert.equal(new Game(level, 'nightmare', all).lives, 1, 'upgrades add no lives on Nightmare');
+  assert.equal(new Game(level, 'easy', all).lives, 46);
+  const fewer = new Game(level, 'easy').waves[0].groups[0].count;
+  assert.equal(fewer, 7, '8 walkers less 20%, rounded down');
+
+  const save = await import('../src/save.js');
+  store.set('against-the-undead', '{"crystals":100,"towers":["nope","gunner"]}');
+  assert.deepEqual(save.towers(), []);
+  assert.ok(save.buyTower('tesla'));
+  assert.equal(save.buyTower('tesla'), false, 'only once');
+  assert.equal(save.buyTower('flame'), false, 'no credit');
+  assert.deepEqual([save.crystals(), save.towers()], [10, ['tesla']]);
 }
 
 // Gold mines

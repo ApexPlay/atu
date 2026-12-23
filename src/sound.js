@@ -28,6 +28,8 @@ const SOUNDS = {
   leak: () => tone(220, 60, 0.45, 0.18, 'square'),
   wave: e => (e.boss ? [70, 66, 55] : [110, 147]).forEach((f, i) => tone(f, f * 0.98, 0.5, 0.16, 'sawtooth', i * 0.28)),
   payout: () => { tone(880, 880, 0.07, 0.07); tone(1320, 1320, 0.16, 0.07, 'triangle', 0.06); },
+  flame: () => tone(140, 70, 0.1, 0.025, 'sawtooth'),
+  zap: () => tone(1400, 180, 0.09, 0.05, 'sawtooth'),
   unlock: () => [523, 659, 988].forEach((f, i) => tone(f, f, 0.3, 0.09, 'triangle', i * 0.08)),
   boost: () => tone(240, 720, 0.25, 0.1),
   bomb: () => tone(110, 30, 0.45, 0.24),

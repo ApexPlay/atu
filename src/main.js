@@ -1,10 +1,10 @@
 // Connects the rules, the drawing and the controls.
 import { node, stars } from './campaign.js';
 import { Game } from './game.js';
-import { Renderer, drawTower } from './render.js';
+import { Renderer } from './render.js';
 import { TOWERS, ENEMIES, DIFFICULTIES } from './config.js';
 import { BOOSTS } from './progress.js';
-import { initHome, showHome, leaveHome, isHome, homeKey } from './home.js';
+import { initHome, showHome, leaveHome, isHome, homeKey, towerIcon } from './home.js';
 import { worldKey, focusWorld } from './world.js';
 import { icon } from './icons.js';
 import * as sound from './sound.js';
@@ -19,9 +19,12 @@ const ui = { selected: null, armed: null, hover: null, preview: null };
 
 function newGame() {
   const { level } = node(here);
-  game = new Game(level, difficulty, save.upgrades());
+  game = new Game(level, difficulty, save.upgrades(), save.towers());
   $('map').setAttribute('aria-label', `Bird's-eye map of ${level.name}. Press Q and E to move between tower spots.`);
   for (const b of $('shop').children) b.hidden = !game.allows(b.dataset.type);
+  const shown = [...$('shop').children].filter(b => !b.hidden);
+  $('shop').style.setProperty('--n', shown.length);
+  $('shop').classList.toggle('many', shown.length > 5);
   stock = save.boosts();
   renderer = new Renderer($('map'), game.map);
   Object.assign(ui, { selected: null, armed: null, hover: null, preview: null });
@@ -73,6 +76,8 @@ function describe(stats) {
   if (stats.pay) return `pays ${stats.pay} gold twice per wave`;
   const bits = [`${stats.damage} damage`, `${+stats.rate.toFixed(2)} shots/s`, `${stats.range} range`];
   if (stats.fly) bits.push('flies anywhere');
+  if (stats.arc) bits.push('burns a whole cone');
+  if (stats.chain) bits.push(`jumps to ${stats.chain} zombies`);
   if (stats.slow) bits.push(`slows by ${Math.round((1 - stats.slow) * 100)}%`);
   return bits.join(', ');
 }
@@ -147,15 +152,11 @@ function refresh() {
   if (b) $('bossFill').style.width = `${Math.max(0, b.hp / b.maxHp * 100)}%`;
 }
 
-for (const [i, type] of types.entries()) {
+for (const type of types) {
   const t = TOWERS[type], b = document.createElement('button');
   b.dataset.type = type;
-  b.title = `${t.blurb}. ${describe(t.levels[0])}. Goes on ${placeFor(type)}. Key ${i + 1}`;
-  const icon = document.createElement('canvas');
-  icon.width = icon.height = 96;
-  const c = icon.getContext('2d');
-  c.scale(2, 2);
-  drawTower(c, { type, level: 0, x: 23, y: 25, angle: -Math.PI / 4, recoil: 0 });
+  b.title = `${t.blurb}. ${describe(t.levels[0])}. Goes on ${placeFor(type)}.`;
+  const icon = towerIcon(type);
   const label = document.createElement('span');
   label.innerHTML = '<b></b><small></small>';
   label.firstChild.textContent = t.name;
@@ -185,7 +186,7 @@ for (const [id, b] of Object.entries(BOOSTS)) {
 // ---------- Controls ----------
 
 function tryBuild(spot, type) {
-  if (!game.allows(type)) banner('Not allowed in this challenge');
+  if (!game.allows(type)) banner('Not available in this game');
   else if (!game.fits(spot, type)) banner(`${TOWERS[type].name}: pick ${placeFor(type)}`);
   else if (game.build(spot, type)) {
     ui.selected = spot; ui.armed = null; ui.preview = null;
@@ -249,7 +250,8 @@ addEventListener('keydown', ev => {
     else homeKey(k);
     return;
   }
-  if (types[k - 1]) pickType(types[k - 1]);
+  const usable = types.filter(t => game.allows(t));
+  if (usable[k - 1]) pickType(usable[k - 1]);
   else if (k === 'q' || k === 'e') { // walk through the spots without a mouse
     ui.selected = ui.selected === null ? 0 : (ui.selected + (k === 'e' ? 1 : n - 1)) % n;
     ui.armed = null;

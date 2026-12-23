@@ -1,5 +1,5 @@
 // The rules of the game. No drawing and no page access, so tests can run it in Node.
-import { DIFFICULTIES, TOWERS, ENEMIES, START_GOLD, START_LIVES, SELL_RATE, BREAK_SECONDS, SLOT_COST, EARLY_GOLD_PER_SECOND, TILE } from './config.js';
+import { DIFFICULTIES, TOWERS, ENEMIES, START_GOLD, SELL_RATE, BREAK_SECONDS, SLOT_COST, EARLY_GOLD_PER_SECOND, TILE } from './config.js';
 import { generateMap } from './mapgen.js';
 import { BOOSTS, bonuses } from './progress.js';
 
@@ -7,6 +7,9 @@ import { BOOSTS, bonuses } from './progress.js';
 function towerLevels(b) {
   const tenth = n => Math.round(n * 10) / 10;
   const scale = {
+    sniper: {},
+    flame: {},
+    tesla: {},
     gunner: { damage: b.gunnerDamageRate, range: b.gunnerRangeRate },
     mortar: { damage: b.mortarDamageRate, splash: b.mortarSplashRate },
     tar: { slowTime: b.tarTimeRate, splash: b.tarSplashRate },
@@ -22,11 +25,17 @@ function towerLevels(b) {
   })]));
 }
 
-// Adds `percent` more zombies to a wave, rounded down over the whole wave. The extras are shared
+// Changes a wave's size by `percent`, rounded down over the whole wave. Extra zombies are shared
 // out in proportion to the group sizes, and never include a second boss.
 export function enlarge(wave, percent) {
   const groups = wave.groups.map(g => ({ ...g }));
   const total = groups.reduce((n, g) => n + g.count, 0);
+  // A negative percent takes zombies away, from the biggest groups first, never the boss.
+  for (let fewer = Math.floor(total * -percent / 100); fewer > 0; fewer--) {
+    const big = groups.filter(g => g.type !== 'boss' && g.count > 1).sort((a, b) => b.count - a.count)[0];
+    if (!big) break;
+    big.count--;
+  }
   const open = groups.filter(g => g.type !== 'boss').map(g => ({ g, base: g.count }));
   for (let extra = Math.floor(total * percent / 100); extra > 0 && open.length; extra--) {
     open.reduce((a, b) => ((b.g.count + 1) / b.base < (a.g.count + 1) / a.base ? b : a)).g.count++;
@@ -34,9 +43,18 @@ export function enlarge(wave, percent) {
   return { ...wave, groups };
 }
 
+// The first `count` waves of a level. A game always ends on a boss, so if the last of them is not
+// a boss wave, the next boss wave takes its place.
+export function pickWaves(waves, count) {
+  const list = waves.slice(0, count);
+  if (list.length && !list.at(-1).boss) list[list.length - 1] = waves.slice(count).find(w => w.boss) ?? list.at(-1);
+  return list;
+}
+
 export class Game {
-  // `upgrades` lists the ids of the permanent upgrades the player owns.
-  constructor(level, difficulty = 'medium', upgrades = []) {
+  // `upgrades` lists the ids of the permanent upgrades the player owns, `bought` the extra towers.
+  constructor(level, difficulty = 'medium', upgrades = [], bought = []) {
+    this.bought = bought;
     this.bonus = bonuses(upgrades);
     this.levels = towerLevels(this.bonus);
     this.difficulty = DIFFICULTIES[difficulty];
@@ -45,9 +63,10 @@ export class Game {
     // Extra rules of a challenge: only (tower types allowed), lives, speed, noBoosts.
     this.rules = level.rules ?? {};
     this.map = generateMap(level);
-    this.waves = level.waves.slice(0, this.difficulty.waves).map(w => enlarge(w, this.difficulty.extra));
+    this.waves = pickWaves(level.waves, this.difficulty.waves).map(w => enlarge(w, this.difficulty.extra));
     this.gold = START_GOLD + this.bonus.gold;
-    this.maxLives = this.lives = this.rules.lives ?? START_LIVES + this.bonus.lives; // a challenge's count is fixed
+    const extra = this.difficulty.strict ? 0 : this.bonus.lives;
+    this.maxLives = this.lives = this.rules.lives ?? this.difficulty.lives + extra; // a challenge's count is fixed
     this.boostsUsed = new Set(); // this wave
     this.frozen = 0; // seconds left
     this.overdrive = 0; // seconds left
@@ -105,7 +124,10 @@ export class Game {
   sellValue(tower) { return Math.floor(tower.spent * SELL_RATE); }
 
   // Towers go on the paved spots, drone pads on the roof and mines on the gold patches.
-  allows(type) { return this.rules.only?.includes(type) ?? true; }
+  allows(type) {
+    if (TOWERS[type]?.price && !this.bought.includes(type)) return false;
+    return this.rules.only?.includes(type) ?? true;
+  }
   fits(spotId, type) { return !!TOWERS[type] && this.map.spots[spotId]?.site === TOWERS[type].site; }
 
   slotCost(spotId) { return Math.round(SLOT_COST[this.map.spots[spotId].site] * this.difficulty.cost); }
@@ -288,13 +310,30 @@ export class Game {
       if (!e.gone && Math.hypot(e.x - t.x, e.y - t.y) <= s.range && (!target || e.d > target.d)) target = e;
     }
     if (!target) { t.cooldown = Math.max(0, t.cooldown); return; }
-    const flight = t.type === 'gunner' ? 0 : t.type === 'mortar' ? 0.7 : 0.4;
+    const flight = t.type === 'mortar' ? 0.7 : t.type === 'tar' ? 0.4 : 0; // only these two lob something
     const aim = flight ? this.map.route.at(target.d + this.pace(target) * flight) : target;
     t.angle = Math.atan2(aim.y - t.y, aim.x - t.x);
     if (t.cooldown > 0) return;
     t.cooldown += 1 / s.rate;
     t.recoil = 1;
-    if (flight) {
+    if (t.type === 'flame') {
+      this.emit('flame', { x: t.x, y: t.y, angle: t.angle, r: s.range, arc: s.arc });
+      for (const e of this.enemies) {
+        const off = Math.atan2(e.y - t.y, e.x - t.x) - t.angle;
+        if (!e.gone && Math.hypot(e.x - t.x, e.y - t.y) <= s.range + e.radius && Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) <= s.arc) this.hit(e, s.damage);
+      }
+    } else if (t.type === 'tesla') {
+      const struck = [target];
+      while (struck.length < s.chain) {
+        const last = struck.at(-1);
+        const near = this.enemies.filter(e => !e.gone && !struck.includes(e) && Math.hypot(e.x - last.x, e.y - last.y) <= 80)
+          .sort((a, b) => Math.hypot(a.x - last.x, a.y - last.y) - Math.hypot(b.x - last.x, b.y - last.y))[0];
+        if (!near) break;
+        struck.push(near);
+      }
+      this.emit('zap', { points: [t, ...struck].map(p => ({ x: p.x, y: p.y })) });
+      for (const e of struck) this.hit(e, s.damage);
+    } else if (flight) {
       this.shells.push({ type: t.type, x0: t.x, y0: t.y, x: t.x, y: t.y, x1: aim.x, y1: aim.y, t: 0, flight, stats: s });
       this.emit('fire', { tower: t.type });
     } else {

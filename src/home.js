@@ -1,5 +1,6 @@
 // The home screen: travel the level map, spend crystals on the skill tree, or stock up on boosts.
-import { DIFFICULTIES } from './config.js';
+import { DIFFICULTIES, TOWERS } from './config.js';
+import { drawTower } from './render.js';
 import { UPGRADES, BOOSTS, unlocked, bonuses } from './progress.js';
 import { rng } from './mapgen.js';
 import { icon } from './icons.js';
@@ -8,7 +9,7 @@ import * as sound from './sound.js';
 import { buildWorld, refreshWorld, shown } from './world.js';
 
 const $ = id => document.getElementById(id);
-const TABS = ['play', 'upgrades', 'boosts'];
+const TABS = ['play', 'upgrades', 'towers', 'boosts'];
 const ROWS = 5;
 const START = [50, 0]; // where the farmhouse sits in the tree
 let chosen = null; // upgrade shown in the bar under the tree
@@ -66,6 +67,15 @@ function refreshHome() {
     $('buyUpgrade').disabled = missing.length > 0 || have < u.cost;
   }
 
+  const bought = save.towers();
+  for (const card of $('armory').children) {
+    const id = card.dataset.id, price = TOWERS[id].price, b = card.querySelector('button');
+    const mine = !price || bought.includes(id);
+    card.querySelector('.stock').textContent = !price ? 'Free' : mine ? 'Owned' : '';
+    b.hidden = mine;
+    b.disabled = have < price;
+  }
+
   for (const card of $('stall').children) {
     const id = card.dataset.id, b = card.querySelector('button');
     card.querySelector('.stock').textContent = `You have ${stock[id]}`;
@@ -85,10 +95,11 @@ function buildDifficulties(onPlay) {
   for (const [id, d] of Object.entries(DIFFICULTIES)) {
     const note = [
       `${d.waves} waves`,
+      `${d.lives} ${d.lives === 1 ? 'life' : 'lives'}`,
       percent(d.cost, 'pricier towers', 'cheaper towers'),
       percent(d.health, 'more zombie health', 'less zombie health'),
       percent(d.speed, 'faster zombies', 'slower zombies'),
-      d.extra ? `${d.extra}% more zombies` : null,
+      d.extra ? `${Math.abs(d.extra)}% ${d.extra > 0 ? 'more' : 'fewer'} zombies` : null,
     ].filter(Boolean).join(', ') + (id === 'medium' ? ', standard prices and zombies' : '');
     const b = element('button', { onclick: () => onPlay(shown(), id) },
       element('b', { textContent: d.name }), element('small', { textContent: note }), element('small', { className: 'reward' }));
@@ -128,6 +139,31 @@ function buildTree() {
     refreshHome();
     $('stars').querySelector(`[data-id=${chosen}]`).focus();
   };
+}
+
+// A picture of a tower as it looks on the map.
+export function towerIcon(type) {
+  const canvas = element('canvas', { width: 96, height: 96 });
+  const c = canvas.getContext('2d');
+  c.scale(2, 2);
+  drawTower(c, { type, level: 0, x: 23, y: 25, angle: -Math.PI / 4, recoil: 0 });
+  return canvas;
+}
+
+function buildArmory() {
+  for (const [id, t] of Object.entries(TOWERS).sort((a, b) => (a[1].price ?? 0) - (b[1].price ?? 0))) {
+    const buy = element('button', { className: 'main', textContent: t.price ? `Buy for ${t.price}` : '', onclick: () => {
+      if (save.buyTower(id)) sound.play({ type: 'unlock' });
+      refreshHome();
+    } });
+    buy.setAttribute('aria-label', `Buy ${t.name} for ${t.price} crystals`);
+    const about = `${t.blurb}. ${t.levels[0].cost} gold to place${t.site === 'ground' ? '' : t.site === 'roof' ? ', on the farmhouse roof' : ', on a gold patch'}.`;
+    const card = element('li', {}, element('span', {}, towerIcon(id)),
+      element('div', {}, element('b', { textContent: t.name }), element('p', { textContent: about })),
+      element('em', { className: 'stock' }), buy);
+    card.dataset.id = id;
+    $('armory').append(card);
+  }
 }
 
 function buildStall() {
@@ -202,11 +238,12 @@ export function initHome(onPlay) {
   buildWorld();
   buildTree();
   buildStall();
+  buildArmory();
   for (const t of TABS) $(`tab-${t}`).onclick = () => showHome(t);
   $('tabs').onkeydown = ev => {
-    const step = { ArrowRight: 1, ArrowLeft: 2 }[ev.key];
+    const step = { ArrowRight: 1, ArrowLeft: TABS.length - 1 }[ev.key];
     if (!step) return;
-    const next = TABS[(TABS.indexOf(document.body.dataset.home) + step) % 3];
+    const next = TABS[(TABS.indexOf(document.body.dataset.home) + step) % TABS.length];
     showHome(next);
     $(`tab-${next}`).focus();
   };

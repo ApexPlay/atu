@@ -21,7 +21,7 @@ export const NODES = [
   { id: 'hollow', level: hollow, from: 'quarry', at: [92, 44], text: 'Where the Gravedigger sleeps.' },
   {
     id: 'guns', from: 'creek', at: [24, 13], challenge: 'Only gunners can be built.',
-    level: challenge(creek, 'Powder and Lead', { only: ['gunner'] }, { health: 0.5 }),
+    level: challenge(creek, 'Powder and Lead', { only: ['gunner'] }, { health: 0.47 }),
   },
   {
     id: 'last', from: 'orchard', at: [41, 88], challenge: 'One life. Nothing may get through.',

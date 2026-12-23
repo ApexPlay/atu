@@ -2,24 +2,27 @@
 export const TILE = 48;
 
 export const START_GOLD = 160;
-export const START_LIVES = 20;
 export const SELL_RATE = 0.7;
 // Price in gold of opening a locked slot, for one game. The difficulty's `cost` applies to it too.
 export const SLOT_COST = { ground: 75, roof: 200 };
 export const BREAK_SECONDS = 20; // pause between waves before the next starts by itself
 export const EARLY_GOLD_PER_SECOND = 1; // reward for sending the next wave early
 
+// Medium is the middle: Easy sits as far below it as Nightmare sits above.
 // `waves` is how many of the level's waves are played. `cost` multiplies the price of placing a tower (upgrades keep their price), `health` multiplies
 // zombie health, `speed` multiplies how fast zombies walk, and `extra` is the percentage of additional zombies in each wave, rounded down.
 // `crystals` is earned for each wave beaten, and `winCrystals` once more for beating the last one.
 export const DIFFICULTIES = {
-  easy: { name: 'Easy', waves: 6, cost: 0.8, health: 0.75, speed: 0.9, extra: 0, crystals: 1, winCrystals: 5 },
-  medium: { name: 'Medium', waves: 11, cost: 1, health: 1, speed: 1, extra: 0, crystals: 2, winCrystals: 15 },
-  hard: { name: 'Hard', waves: 16, cost: 1.15, health: 1.1, speed: 1.05, extra: 10, crystals: 3, winCrystals: 35 },
-  nightmare: { name: 'Nightmare', waves: 21, cost: 1.3, health: 1.15, speed: 1.1, extra: 20, crystals: 5, winCrystals: 80 },
+  easy: { name: 'Easy', waves: 6, lives: 30, cost: 0.7, health: 0.75, speed: 0.9, extra: -20, crystals: 1, winCrystals: 5 },
+  medium: { name: 'Medium', waves: 11, lives: 15, cost: 1, health: 1, speed: 1, extra: 0, crystals: 2, winCrystals: 15 },
+  hard: { name: 'Hard', waves: 16, lives: 10, cost: 1.1, health: 1.08, speed: 1.04, extra: 10, crystals: 3, winCrystals: 35 },
+  hardcore: { name: 'Hardcore', waves: 19, lives: 5, cost: 1.2, health: 1.16, speed: 1.07, extra: 15, crystals: 4, winCrystals: 55 },
+  // `strict` means upgrades cannot add lives.
+  nightmare: { name: 'Nightmare', waves: 21, lives: 1, strict: true, cost: 1.3, health: 1.2, speed: 1.1, extra: 20, crystals: 5, winCrystals: 80 },
 };
 
 // `site` is where a tower fits: 'ground' (the paved spots), 'roof' or 'gold' (the gold patches).
+// A tower with a `price` must first be bought on the Towers tab, for that many crystals.
 // Each tower has three levels. `cost` on level 1 is the build price, then the upgrade price.
 export const TOWERS = {
   gunner: {
@@ -62,6 +65,41 @@ export const TOWERS = {
       { cost: 300, range: 85, damage: 12, rate: 3, fly: 130 },
       { cost: 220, range: 95, damage: 21, rate: 3.3, fly: 150 },
       { cost: 320, range: 105, damage: 34, rate: 3.6, fly: 170 },
+    ],
+  },
+  sniper: {
+    name: 'Sniper nest',
+    blurb: 'Huge range, huge hits, slow',
+    site: 'ground',
+    price: 40,
+    levels: [
+      { cost: 120, range: 260, damage: 60, rate: 0.45 },
+      { cost: 110, range: 290, damage: 110, rate: 0.5 },
+      { cost: 180, range: 330, damage: 190, rate: 0.55 },
+    ],
+  },
+  // Burns every zombie in a cone `arc` radians to either side of its aim.
+  flame: {
+    name: 'Flamethrower',
+    blurb: 'Burns everything close by',
+    site: 'ground',
+    price: 60,
+    levels: [
+      { cost: 90, range: 105, damage: 6, rate: 5, arc: 0.6 },
+      { cost: 80, range: 115, damage: 10, rate: 5, arc: 0.65 },
+      { cost: 140, range: 128, damage: 16, rate: 5.5, arc: 0.7 },
+    ],
+  },
+  // Lightning that jumps from zombie to zombie, `chain` of them in all.
+  tesla: {
+    name: 'Tesla coil',
+    blurb: 'Lightning jumps between zombies',
+    site: 'ground',
+    price: 90,
+    levels: [
+      { cost: 130, range: 120, damage: 36, rate: 1.1, chain: 3 },
+      { cost: 120, range: 130, damage: 58, rate: 1.2, chain: 4 },
+      { cost: 190, range: 145, damage: 95, rate: 1.3, chain: 5 },
     ],
   },
   // Does not shoot. Pays `pay` gold twice per wave: when half its zombies are out, and when it is cleared.

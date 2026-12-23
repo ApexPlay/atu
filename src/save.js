@@ -2,7 +2,7 @@
 // Other games share the apexplay.github.io address, so the key is named after this one.
 import { UPGRADES, BOOSTS, unlocked } from './progress.js';
 import { NODES, better } from './campaign.js';
-import { DIFFICULTIES } from './config.js';
+import { DIFFICULTIES, TOWERS } from './config.js';
 
 const KEY = 'against-the-undead';
 let memory = { crystals: 0 }; // used when the browser refuses storage
@@ -16,6 +16,7 @@ function read() {
   return {
     crystals: whole(saved.crystals),
     upgrades: Array.isArray(saved.upgrades) ? [...new Set(saved.upgrades)].filter(id => Object.hasOwn(UPGRADES, id)) : [],
+    towers: Array.isArray(saved.towers) ? [...new Set(saved.towers)].filter(id => Object.hasOwn(TOWERS, id) && TOWERS[id].price) : [],
     // Best result on each node of the level map.
     won: Object.fromEntries(NODES.map(n => [n.id, saved.won?.[n.id]])
       .filter(([, w]) => [1, 2, 3].includes(w?.stars) && Object.hasOwn(DIFFICULTIES, w.difficulty))),
@@ -51,6 +52,15 @@ export function buyUpgrade(id) {
   const s = read(), { cost } = UPGRADES[id];
   if (s.upgrades.includes(id) || !unlocked(id, s.upgrades) || s.crystals < cost) return false;
   write({ ...s, crystals: s.crystals - cost, upgrades: [...s.upgrades, id] });
+  return true;
+}
+
+export const towers = () => read().towers;
+
+export function buyTower(id) {
+  const s = read(), price = TOWERS[id]?.price;
+  if (!price || s.towers.includes(id) || s.crystals < price) return false;
+  write({ ...s, crystals: s.crystals - price, towers: [...s.towers, id] });
   return true;
 }
 
