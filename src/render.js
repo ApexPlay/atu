@@ -66,6 +66,9 @@ export class Renderer {
     if (e.type === 'flame') add({ kind: 'flame', life: 0.22, x: e.x, y: e.y, r: e.r, angle: e.angle, arc: e.arc });
     if (e.type === 'bolt') add({ kind: 'bolt', life: 0.16, x: e.x, y: e.y, r: e.r, angle: e.angle });
     if (e.type === 'toll') add({ kind: 'toll', life: 0.45, x: e.x, y: e.y, r: e.r });
+    if (e.type === 'rail') add({ kind: 'rail', life: 0.35, x: e.x, y: e.y, r: e.r, angle: e.angle });
+    if (e.type === 'chill') add({ kind: 'chill', life: 0.5, x: e.x, y: e.y, r: e.r });
+    if (e.type === 'beam') add({ kind: 'beam', life: 0.11, x: e.x, y: e.y, x1: e.x1, y1: e.y1, heat: e.heat });
     if (e.type === 'zap') add({ kind: 'zap', life: 0.16, x: 0, y: 0, points: e.points });
     if (e.type === 'bomb') add({ kind: 'blast', life: 0.55, x: e.x, y: e.y, r: e.r });
     if (e.type === 'boost' && e.id === 'strike') add({ kind: 'flash', life: 0.35, x: 0, y: 0 });
@@ -246,6 +249,27 @@ export class Renderer {
       } else if (f.kind === 'feed') {
         c.globalAlpha = q; c.strokeStyle = MODIFIERS.bloodthirsty.color; c.lineWidth = 3;
         c.beginPath(); c.arc(f.x, f.y, f.r * (2.4 - p * 1.4), 0, TAU); c.stroke(); // drawn in towards it
+      } else if (f.kind === 'rail') {
+        const dx = Math.cos(f.angle), dy = Math.sin(f.angle);
+        c.globalAlpha = q; c.lineCap = 'round';
+        for (const [width, color] of [[14 * q + 2, 'rgba(110,190,255,.55)'], [4 * q + 1, '#f2fbff']]) {
+          c.strokeStyle = color; c.lineWidth = width;
+          c.beginPath(); c.moveTo(f.x + dx * 24, f.y + dy * 24); c.lineTo(f.x + dx * f.r, f.y + dy * f.r); c.stroke();
+        }
+      } else if (f.kind === 'chill') {
+        c.globalAlpha = q * 0.3; disc(c, f.x, f.y, f.r * (0.4 + p * 0.6), '#bfeaf5');
+        c.globalAlpha = q; c.strokeStyle = '#eefaff'; c.lineWidth = 2;
+        for (let i = 0; i < 8; i++) {
+          const a = i * TAU / 8, d = f.r * (0.3 + p * 0.65);
+          c.beginPath(); c.moveTo(f.x + Math.cos(a) * d, f.y + Math.sin(a) * d); c.lineTo(f.x + Math.cos(a) * (d + 9), f.y + Math.sin(a) * (d + 9)); c.stroke();
+        }
+      } else if (f.kind === 'beam') {
+        c.lineCap = 'round';
+        for (const [width, color] of [[7 + f.heat * 8, `rgba(255,170,50,${0.3 + f.heat * 0.3})`], [2 + f.heat * 3, '#fff6c8']]) {
+          c.strokeStyle = color; c.lineWidth = width;
+          c.beginPath(); c.moveTo(f.x, f.y); c.lineTo(f.x1, f.y1); c.stroke();
+        }
+        disc(c, f.x1, f.y1, 4 + f.heat * 6, '#ffd45e');
       } else if (f.kind === 'zap') {
         const r = rng((f.t * 997 + f.points[0].x) | 0);
         for (const [width, color] of [[6, 'rgba(120,200,255,.45)'], [2, '#eefaff']]) {
@@ -664,6 +688,53 @@ export function drawTower(c, t) {
     for (const [a, b] of [[-19, -19], [11, -19], [-19, 11], [11, 11]]) box(c, a, b, 8, 8, '#5b5660', 2);
     const swing = Math.sin(t.recoil * 9) * t.recoil * 3;
     disc(c, swing, 0, 11 + L, '#8a6420'); disc(c, swing - 1, -1, 9 + L, '#d9a22b'); disc(c, swing - 3, -3, 4, '#ffe08a'); disc(c, swing, 0, 2.6, '#5f4630');
+  } else if (t.type === 'gatling') {
+    // a steel turret with a ring of barrels
+    disc(c, 4, 5, 19, SHADOW);
+    disc(c, 0, 0, 19, '#3a4148'); disc(c, -1, -1, 16, '#6c767e');
+    for (let i = 0; i < 6; i++) disc(c, Math.cos(i * TAU / 6) * 14, Math.sin(i * TAU / 6) * 14, 2, '#c99a3d');
+    c.rotate(t.angle);
+    for (const o of [-6, -2, 2, 6].slice(L === 2 ? 0 : 1, L === 0 ? 3 : 4)) { box(c, 2 - kick, o - 1.6, 24, 3.2, '#23282c', 1); box(c, 2 - kick, o - 1.6, 24, 1, '#8d959b', 1); }
+    box(c, 17 - kick, -9, 4, 18, '#c99a3d', 1);
+    box(c, -13, -9, 17, 18, '#4a535a', 4); box(c, -10, 9, 10, 6, '#8a6420', 1); disc(c, -5, 0, 5, L === 2 ? '#d8412f' : '#9fb0b8');
+  } else if (t.type === 'frost') {
+    // a crystal of ice on a stone ring
+    disc(c, 4, 5, 19, SHADOW);
+    disc(c, 0, 0, 19, '#5b6b78'); disc(c, 0, 0, 15, '#bfeaf5');
+    for (let i = 0; i < 6; i++) {
+      c.save(); c.rotate(i * TAU / 6);
+      c.fillStyle = i % 2 ? '#eefaff' : '#7fc6e0';
+      c.beginPath(); c.moveTo(0, -4); c.lineTo(15 + L * 2, 0); c.lineTo(0, 4); c.fill();
+      c.restore();
+    }
+    disc(c, 0, 0, 7 + L, '#4fa6cc'); disc(c, -2, -2, 3.2, '#fff');
+  } else if (t.type === 'sunlance') {
+    // a brass mirror dish around a burning glass
+    disc(c, 4, 5, 19, SHADOW);
+    disc(c, 0, 0, 19, '#6f5236'); disc(c, 0, 0, 16, '#d9a22b');
+    for (let i = 0; i < 8 + L * 2; i++) disc(c, Math.cos(i * TAU / (8 + L * 2)) * 13, Math.sin(i * TAU / (8 + L * 2)) * 13, 2.2, '#ffe08a');
+    c.rotate(t.angle);
+    box(c, -4, -5, 20, 10, '#8a6420', 3); box(c, 12, -7 - L, 7, 14 + L * 2, '#c99a3d', 3);
+    disc(c, -3, 0, 8, '#f0862f'); disc(c, -3, 0, 5, '#fff6c8'); disc(c, 20, 0, 3.4, '#fff6c8');
+  } else if (t.type === 'railgun') {
+    // twin rails with charged coils
+    box(c, -15, -15, 38, 38, SHADOW, 8);
+    box(c, -19, -19, 38, 38, '#262b33', 8); box(c, -16, -16, 32, 32, '#3f4754', 6);
+    c.rotate(t.angle);
+    for (const o of [-6, 3]) { box(c, -8 - kick, o, 36 + L * 2, 3, '#aeb8c4', 1); }
+    box(c, -6 - kick, -2.5, 32 + L * 2, 5, '#6db8ff', 1);
+    for (let i = 0; i <= L + 1; i++) box(c, -2 + i * 7 - kick, -8, 3.4, 16, '#1c2028', 1);
+    box(c, -15 - kick, -8, 12, 16, '#59636f', 3); disc(c, -9 - kick, 0, 4, L === 2 ? '#d8412f' : '#bfeaf5');
+  } else if (t.type === 'howitzer') {
+    // a wheeled field gun on a concrete pad
+    box(c, -15, -15, 38, 38, SHADOW, 8);
+    box(c, -20, -20, 40, 40, '#8b867e', 8); box(c, -17, -17, 34, 34, '#a8a298', 6);
+    c.rotate(t.angle);
+    for (const o of [-16, 9]) { box(c, -12, o, 18, 7, '#23282c', 3); box(c, -9, o + 2, 12, 3, '#6d6b74', 1); }
+    box(c, -18, -3, 14, 6, '#4d5a3a', 2);
+    box(c, -4 - kick * 1.5, -5.5 - L / 2, 30 + L * 2, 11 + L, '#4d5a3a', 2); box(c, -4 - kick * 1.5, -5.5 - L / 2, 30 + L * 2, 3.5, '#8a9a5c', 2);
+    box(c, 22 + L * 2 - kick * 1.5, -7 - L / 2, 6, 14 + L, '#2f3824', 2);
+    box(c, -10, -9, 12, 18, '#6f7d50', 3); disc(c, -4, 0, 4, L === 2 ? '#d8412f' : '#c2ab78');
   } else if (t.type === 'farm') {
     box(c, -15, -15, 38, 38, SHADOW, 6);
     box(c, -19, -19, 38, 38, '#5f4630', 6);

@@ -155,6 +155,65 @@ export const TOWERS = {
       { cost: 160, pay: 110, harvest: true },
     ],
   },
+  // The last five are for the late game: dear to buy and to place, and much stronger for one spot.
+  gatling: {
+    name: 'Gatling gun',
+    blurb: 'A storm of bullets',
+    site: 'ground',
+    price: 150,
+    levels: [
+      { cost: 240, range: 140, damage: 10, rate: 8 },
+      { cost: 220, range: 155, damage: 16, rate: 9 },
+      { cost: 360, range: 170, damage: 26, rate: 10 },
+    ],
+  },
+  // Chills and hurts every zombie in range at once.
+  frost: {
+    name: 'Frost spire',
+    blurb: 'Freezes the ground around it',
+    site: 'ground',
+    price: 180,
+    levels: [
+      { cost: 260, range: 125, damage: 26, rate: 1, chill: 0.6, slowTime: 1.2 },
+      { cost: 220, range: 140, damage: 46, rate: 1, chill: 0.5, slowTime: 1.3 },
+      { cost: 340, range: 155, damage: 80, rate: 1, chill: 0.4, slowTime: 1.4 },
+    ],
+  },
+  // A beam that burns hotter the longer it stays on one zombie, up to `ramp` times its `damage`
+  // after `warm` seconds.
+  sunlance: {
+    name: 'Sun lance',
+    blurb: 'Burns hotter the longer it holds',
+    site: 'ground',
+    price: 220,
+    levels: [
+      { cost: 320, range: 170, damage: 6, rate: 10, ramp: 4, warm: 3 },
+      { cost: 280, range: 185, damage: 10, rate: 10, ramp: 4, warm: 3 },
+      { cost: 420, range: 200, damage: 16, rate: 10, ramp: 4, warm: 3 },
+    ],
+  },
+  railgun: {
+    name: 'Railgun',
+    blurb: 'Shoots through everything in line',
+    site: 'ground',
+    price: 260,
+    levels: [
+      { cost: 420, range: 300, damage: 170, rate: 0.4, pierce: true },
+      { cost: 360, range: 330, damage: 300, rate: 0.45, pierce: true },
+      { cost: 560, range: 360, damage: 520, rate: 0.5, pierce: true },
+    ],
+  },
+  howitzer: {
+    name: 'Howitzer',
+    blurb: 'Giant shells from across the map',
+    site: 'ground',
+    price: 300,
+    levels: [
+      { cost: 380, range: 420, damage: 120, rate: 0.35, splash: 72 },
+      { cost: 320, range: 470, damage: 210, rate: 0.4, splash: 82 },
+      { cost: 500, range: 520, damage: 350, rate: 0.45, splash: 95 },
+    ],
+  },
   // Does not shoot. Pays `pay` gold twice per wave: when half its zombies are out, and when it is cleared.
   mine: {
     name: 'Gold mine',
