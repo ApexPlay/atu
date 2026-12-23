@@ -65,6 +65,7 @@ export class Game {
     this.health = level.health ?? 1;
     // Extra rules of a challenge: only (tower types allowed), lives, speed, noBoosts.
     this.rules = level.rules ?? {};
+    this.winCrystals = level.prize ?? this.difficulty.winCrystals;
     this.map = generateMap(level);
     this.waves = pickWaves(level.waves, this.difficulty.waves).map(w => enlarge(w, this.difficulty.extra));
     this.gold = START_GOLD + this.bonus.gold;
@@ -406,7 +407,7 @@ export class Game {
   endWave() {
     this.payOut(true);
     const won = this.wave === this.waves.length;
-    const crystals = this.difficulty.crystals + this.bonus.crystals + (won ? this.difficulty.winCrystals : 0);
+    const crystals = this.difficulty.crystals + this.bonus.crystals + (won ? this.winCrystals : 0);
     this.crystals += crystals;
     this.emit('crystals', { amount: crystals });
     if (won) {

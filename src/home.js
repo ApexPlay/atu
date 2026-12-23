@@ -37,12 +37,6 @@ function refreshHome() {
   const have = save.crystals(), owned = save.upgrades(), stock = save.boosts();
   $('total').textContent = have;
 
-  const extra = bonuses(owned).crystals;
-  for (const b of $('levels').children) {
-    const d = DIFFICULTIES[b.dataset.level], each = d.crystals + extra;
-    b.querySelector('.reward').textContent = `${each} crystal${each > 1 ? 's' : ''} per wave, ${d.winCrystals} more for winning`;
-  }
-
   for (const b of $('stars').children) {
     const id = b.dataset.id;
     if (!id) continue;
@@ -92,22 +86,31 @@ function element(tag, props = {}, ...children) {
   return e;
 }
 
-// The four choices offered on entering a node.
+// The choices offered on entering a node, filled in for that node by describeDifficulties.
 function buildDifficulties(onPlay) {
-  const percent = (value, more, less) => (value === 1 ? null : `${Math.round(Math.abs(value - 1) * 100)}% ${value > 1 ? more : less}`);
   for (const [id, d] of Object.entries(DIFFICULTIES)) {
-    const note = [
-      `${d.waves} waves`,
-      `${d.lives} ${d.lives === 1 ? 'life' : 'lives'}`,
+    const b = element('button', { onclick: () => onPlay(shown(), id) },
+      element('b', { textContent: d.name }), element('small', { className: 'note' }), element('small', { className: 'reward' }));
+    b.dataset.level = id;
+    $('levels').append(b);
+  }
+}
+
+function describeDifficulties({ id: nodeId, level }) {
+  const percent = (value, more, less) => (value === 1 ? null : `${Math.round(Math.abs(value - 1) * 100)}% ${value > 1 ? more : less}`);
+  const extra = bonuses(save.upgrades()).crystals, prize = level.prize && !save.won()[nodeId] ? level.prize : 0;
+  for (const b of $('levels').children) {
+    const id = b.dataset.level, d = DIFFICULTIES[id], each = d.crystals + extra, lives = level.rules?.lives ?? d.lives;
+    b.querySelector('.note').textContent = [
+      `${Math.min(d.waves, level.waves.length)} waves`,
+      `${lives} ${lives === 1 ? 'life' : 'lives'}`,
       percent(d.cost, 'pricier towers', 'cheaper towers'),
       percent(d.health, 'more zombie health', 'less zombie health'),
       percent(d.speed, 'faster zombies', 'slower zombies'),
       d.extra ? `${Math.abs(d.extra)}% ${d.extra > 0 ? 'more' : 'fewer'} zombies` : null,
     ].filter(Boolean).join(', ') + (id === 'medium' ? ', standard prices and zombies' : '');
-    const b = element('button', { onclick: () => onPlay(shown(), id) },
-      element('b', { textContent: d.name }), element('small', { textContent: note }), element('small', { className: 'reward' }));
-    b.dataset.level = id;
-    $('levels').append(b);
+    const win = level.prize ? prize : d.winCrystals;
+    b.querySelector('.reward').textContent = `${each} crystal${each > 1 ? 's' : ''} per wave${win ? `, ${win} more for ${level.prize ? 'the first win' : 'winning'}` : ''}`;
   }
 }
 
@@ -259,7 +262,7 @@ function paintSpace() {
 
 export function initHome(onPlay) {
   buildDifficulties(onPlay);
-  buildWorld();
+  buildWorld(describeDifficulties);
   buildTree();
   buildStall();
   buildArmory();
