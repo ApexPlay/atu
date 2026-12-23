@@ -140,10 +140,14 @@ export function generateMap(level) {
   free().sort((a, b) => Math.hypot(a[0] - sc, a[1] - sr) - Math.hypot(b[0] - sc, b[1] - sr))
     .slice(0, terrain.graves).forEach(([c, r]) => set(c, r, GRAVE));
 
+  for (const l of level.locked ?? []) {
+    if (!spots.some(s => s[0] === l[0] && s[1] === l[1])) throw new Error(`${level.name}: locked spot ${l} is not a spot`);
+  }
+
   const end = centre(path[path.length - 1]);
   const places = [
-    ...spots.map(s => ({ ...centre(s), site: 'ground' })),
-    ...ROOF.map(([x, y]) => ({ x: end.x + x, y: end.y + y, site: 'roof' })),
+    ...spots.map(s => ({ ...centre(s), site: 'ground', locked: (level.locked ?? []).some(l => l[0] === s[0] && l[1] === s[1]) })),
+    ...ROOF.map(([x, y], i) => ({ x: end.x + x, y: end.y + y, site: 'roof', locked: i === 1 })),
     ...digs.map(d => ({ ...centre(d), site: 'gold' })),
   ];
   return {

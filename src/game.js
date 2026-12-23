@@ -1,6 +1,26 @@
 // The rules of the game. No drawing and no page access, so tests can run it in Node.
-import { DIFFICULTIES, TOWERS, ENEMIES, START_GOLD, START_LIVES, SELL_RATE, BREAK_SECONDS, EARLY_GOLD_PER_SECOND, TILE } from './config.js';
+import { DIFFICULTIES, TOWERS, ENEMIES, START_GOLD, START_LIVES, SELL_RATE, BREAK_SECONDS, SLOT_COST, EARLY_GOLD_PER_SECOND, TILE } from './config.js';
 import { generateMap } from './mapgen.js';
+import { BOOSTS, bonuses } from './progress.js';
+
+// The tower numbers for one game, with the player's permanent upgrades worked in.
+function towerLevels(b) {
+  const tenth = n => Math.round(n * 10) / 10;
+  const scale = {
+    gunner: { damage: b.gunnerDamageRate, range: b.gunnerRangeRate },
+    mortar: { damage: b.mortarDamageRate, splash: b.mortarSplashRate },
+    tar: { slowTime: b.tarTimeRate, splash: b.tarSplashRate },
+    drone: { damage: b.droneDamageRate },
+  };
+  return Object.fromEntries(Object.entries(TOWERS).map(([type, { levels }]) => [type, levels.map(l => {
+    if (l.pay) return { ...l, pay: Math.round(l.pay * b.mineRate) };
+    const s = { ...l };
+    for (const [key, rate] of Object.entries(scale[type])) s[key] *= rate;
+    s.damage = tenth(s.damage * b.damageRate);
+    s.range = Math.round(s.range);
+    return s;
+  })]));
+}
 
 // Adds `percent` more zombies to a wave, rounded down over the whole wave. The extras are shared
 // out in proportion to the group sizes, and never include a second boss.
@@ -15,12 +35,18 @@ export function enlarge(wave, percent) {
 }
 
 export class Game {
-  constructor(level, difficulty = 'medium') {
+  // `upgrades` lists the ids of the permanent upgrades the player owns.
+  constructor(level, difficulty = 'medium', upgrades = []) {
+    this.bonus = bonuses(upgrades);
+    this.levels = towerLevels(this.bonus);
     this.difficulty = DIFFICULTIES[difficulty];
     this.map = generateMap(level);
     this.waves = level.waves.slice(0, this.difficulty.waves).map(w => enlarge(w, this.difficulty.extra));
-    this.gold = START_GOLD;
-    this.lives = START_LIVES;
+    this.gold = START_GOLD + this.bonus.gold;
+    this.maxLives = this.lives = START_LIVES + this.bonus.lives;
+    this.boostsUsed = new Set(); // this wave
+    this.frozen = 0; // seconds left
+    this.overdrive = 0; // seconds left
     this.wave = 0; // how many waves have been started
     this.phase = 'ready'; // ready, wave, break, won, lost
     this.breakLeft = 0;
@@ -30,6 +56,7 @@ export class Game {
     this.placed = 0; // towers built
     this.crystals = 0; // earned in this game, kept by the player whether they win or lose
     this.enemies = [];
+    this.locked = new Set(this.map.spots.filter(s => s.locked).map(s => s.id)); // slots still to be bought
     this.towers = new Map(); // spot id -> tower
     this.shells = [];
     this.queue = []; // zombies still to come out of the crypt
@@ -41,6 +68,7 @@ export class Game {
   get over() { return this.phase === 'won' || this.phase === 'lost'; }
   get canStartWave() { return this.phase === 'ready' || this.phase === 'break'; }
   get earlyBonus() { return this.phase === 'break' ? Math.floor(this.breakLeft * EARLY_GOLD_PER_SECOND) : 0; }
+  get haste() { return this.overdrive > 0 ? BOOSTS.overdrive.rate : 1; }
   get boss() { return this.enemies.find(e => e.type === 'boss'); }
 
   emit(type, data) { this.events.push({ type, ...data }); }
@@ -59,21 +87,36 @@ export class Game {
       .sort((a, b) => a.at - b.at);
     this.half = Math.floor(this.queue.length / 2); // the mines pay once this many are left to come
     this.phase = 'wave';
+    this.boostsUsed.clear();
     this.emit('wave', { number: this.wave, boss: !!wave.boss });
     return true;
   }
 
-  placeCost(type) { return Math.round(TOWERS[type].levels[0].cost * this.difficulty.cost); }
-  stats(tower) { return TOWERS[tower.type].levels[tower.level]; }
-  upgradeCost(tower) { return TOWERS[tower.type].levels[tower.level + 1]?.cost ?? null; }
+  placeCost(type) { return Math.round(TOWERS[type].levels[0].cost * this.difficulty.cost * this.bonus.placeRate); }
+  stats(tower) { return this.levels[tower.type][tower.level]; }
+  upgradeCost(tower) {
+    const next = this.levels[tower.type][tower.level + 1];
+    return next ? Math.round(next.cost * this.bonus.upgradeRate) : null;
+  }
   sellValue(tower) { return Math.floor(tower.spent * SELL_RATE); }
 
   // Towers go on the paved spots, drone pads on the roof and mines on the gold patches.
   fits(spotId, type) { return !!TOWERS[type] && this.map.spots[spotId]?.site === TOWERS[type].site; }
 
+  slotCost(spotId) { return Math.round(SLOT_COST[this.map.spots[spotId].site] * this.difficulty.cost); }
+
+  // Opens a locked slot until this game ends.
+  unlock(spotId) {
+    if (!this.locked.has(spotId) || this.over || this.gold < this.slotCost(spotId)) return false;
+    this.gold -= this.slotCost(spotId);
+    this.locked.delete(spotId);
+    this.emit('unlock', this.map.spots[spotId]);
+    return true;
+  }
+
   build(spotId, type) {
     const spot = this.map.spots[spotId], cost = TOWERS[type] && this.placeCost(type);
-    if (!spot || !cost || !this.fits(spotId, type) || this.over || this.towers.has(spotId) || this.gold < cost) return false;
+    if (!spot || !cost || !this.fits(spotId, type) || this.over || this.locked.has(spotId) || this.towers.has(spotId) || this.gold < cost) return false;
     this.gold -= cost;
     const tower = { spotId, type, level: 0, spent: cost, x: spot.x, y: spot.y, angle: -Math.PI / 2, cooldown: 0, recoil: 0 };
     if (type === 'drone') tower.drone = { x: spot.x, y: spot.y, vx: 0, vy: 0, angle: -Math.PI / 2, target: null, flying: false };
@@ -102,9 +145,40 @@ export class Game {
     return true;
   }
 
+  // Repairs and gold can come at any time; the others need a wave to work on.
+  canBoost(id) {
+    if (this.over || this.boostsUsed.has(id)) return false;
+    if (id === 'repair') return this.lives < this.maxLives;
+    return id === 'crate' || (this.phase === 'wave' && this.enemies.length > 0);
+  }
+
+  useBoost(id) {
+    if (!this.canBoost(id)) return false;
+    const b = BOOSTS[id];
+    this.boostsUsed.add(id);
+    if (id === 'repair') this.lives = Math.min(this.maxLives, this.lives + b.lives);
+    if (id === 'crate') this.gold += b.gold; // bought, so it does not count as gold earned
+    if (id === 'freeze') this.frozen = b.seconds;
+    if (id === 'overdrive') this.overdrive = b.seconds;
+    this.emit('boost', { id });
+    if (id === 'strike') {
+      for (const e of this.enemies) {
+        this.emit('bomb', { x: e.x, y: e.y, r: e.radius * 2.4 });
+        this.hit(e, e.maxHp * (e.type === 'boss' ? b.bossShare : b.share));
+      }
+    }
+    return true;
+  }
+
+  // How fast a zombie is moving right now.
+  pace(e) {
+    const ice = this.frozen <= 0 ? 1 : e.type === 'boss' ? BOOSTS.freeze.bossPace : 0;
+    return e.speed * e.slow * ice;
+  }
+
   spawn(type, d = 0, toughness = 1) {
     const hp = ENEMIES[type].hp * toughness;
-    const e = { id: this.nextId++, type, ...ENEMIES[type], hp, maxHp: hp, toughness, speed: ENEMIES[type].speed * this.difficulty.speed, d, slow: 1, slowLeft: 0, hurt: 0 };
+    const e = { id: this.nextId++, type, ...ENEMIES[type], hp, maxHp: hp, toughness, speed: ENEMIES[type].speed * this.difficulty.speed * this.bonus.zombieSpeedRate, d, slow: 1, slowLeft: 0, hurt: 0 };
     e.summonIn = e.summon?.every;
     Object.assign(e, this.map.route.at(d));
     this.enemies.push(e);
@@ -114,6 +188,8 @@ export class Game {
   update(dt) {
     if (this.over) return;
     this.time += dt;
+    this.frozen = Math.max(0, this.frozen - dt);
+    this.overdrive = Math.max(0, this.overdrive - dt);
     if (this.phase === 'break' && (this.breakLeft -= dt) <= 0) {
       this.breakLeft = 0;
       this.startWave();
@@ -138,7 +214,7 @@ export class Game {
     for (const e of [...this.enemies]) {
       e.hurt = Math.max(0, e.hurt - dt);
       if ((e.slowLeft -= dt) <= 0) e.slow = 1;
-      e.d += e.speed * e.slow * dt;
+      e.d += this.pace(e) * dt;
       Object.assign(e, this.map.route.at(e.d));
       if (e.summon && (e.summonIn -= dt) <= 0) {
         e.summonIn = e.summon.every;
@@ -147,8 +223,9 @@ export class Game {
       }
       if (e.d >= this.exit) {
         e.gone = true;
-        this.lives = Math.max(0, this.lives - e.lives);
-        this.emit('leak', { x: e.x, y: e.y, lives: e.lives });
+        const taken = Math.min(this.lives, e.lives);
+        this.lives -= taken;
+        this.emit('leak', { x: e.x, y: e.y, lives: taken });
         if (!this.lives) {
           this.phase = 'lost';
           this.emit('lost');
@@ -162,7 +239,7 @@ export class Game {
   // is already on if there is a choice, and keeps after it until it is gone.
   runDrone(t, dt) {
     const s = this.stats(t), d = t.drone;
-    t.cooldown = Math.max(0, t.cooldown - dt);
+    t.cooldown = Math.max(0, t.cooldown - dt * this.haste);
     if (!d.target || d.target.gone) {
       const taken = new Set([...this.towers.values()].filter(o => o !== t && o.drone).map(o => o.drone.target));
       const alive = this.enemies.filter(e => !e.gone).sort((a, b) => b.d - a.d);
@@ -198,7 +275,7 @@ export class Game {
     if (t.drone) { this.runDrone(t, dt); return; }
     if (t.type === 'mine') { t.recoil = Math.max(0, t.recoil - dt * 1.5); return; }
     const s = this.stats(t);
-    t.cooldown -= dt;
+    t.cooldown -= dt * this.haste;
     t.recoil = Math.max(0, t.recoil - dt * 6);
     // Aim at whoever is closest to the farmhouse.
     let target = null;
@@ -207,7 +284,7 @@ export class Game {
     }
     if (!target) { t.cooldown = Math.max(0, t.cooldown); return; }
     const flight = t.type === 'gunner' ? 0 : t.type === 'mortar' ? 0.7 : 0.4;
-    const aim = flight ? this.map.route.at(target.d + target.speed * target.slow * flight) : target;
+    const aim = flight ? this.map.route.at(target.d + this.pace(target) * flight) : target;
     t.angle = Math.atan2(aim.y - t.y, aim.x - t.x);
     if (t.cooldown > 0) return;
     t.cooldown += 1 / s.rate;
@@ -264,7 +341,7 @@ export class Game {
   endWave() {
     this.payMines();
     const won = this.wave === this.waves.length;
-    const crystals = this.difficulty.crystals + (won ? this.difficulty.winCrystals : 0);
+    const crystals = this.difficulty.crystals + this.bonus.crystals + (won ? this.difficulty.winCrystals : 0);
     this.crystals += crystals;
     this.emit('crystals', { amount: crystals });
     if (won) {

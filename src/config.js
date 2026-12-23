@@ -4,6 +4,8 @@ export const TILE = 48;
 export const START_GOLD = 160;
 export const START_LIVES = 20;
 export const SELL_RATE = 0.7;
+// Price in gold of opening a locked slot, for one game. The difficulty's `cost` applies to it too.
+export const SLOT_COST = { ground: 75, roof: 200 };
 export const BREAK_SECONDS = 20; // pause between waves before the next starts by itself
 export const EARLY_GOLD_PER_SECOND = 1; // reward for sending the next wave early
 
@@ -81,7 +83,8 @@ export const ENEMIES = {
   runner: { name: 'Runner', hp: 30, speed: 84, bounty: 7, lives: 1, radius: 10 },
   brute: { name: 'Brute', hp: 210, speed: 31, bounty: 22, lives: 3, radius: 16 },
   boss: {
-    name: 'The Gravedigger', hp: 3000, speed: 24, bounty: 200, lives: 20, radius: 25,
+    name: 'The Gravedigger', hp: 3000, speed: 24, bounty: 200, lives: Infinity, // he takes every life you have
+    radius: 25,
     slowResist: 0.5, // slows are half as strong on the boss
     summon: { type: 'walker', count: 3, every: 7 },
   },

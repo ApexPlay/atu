@@ -1,5 +1,5 @@
 // Draws the game from straight above. Still scenery is painted once per size; the rest every frame.
-import { TILE as T, TOWERS } from './config.js';
+import { TILE as T } from './config.js';
 import { rng, TREE, WATER, ROCK, GRAVE, FLAT, PATH } from './mapgen.js';
 
 const TAU = Math.PI * 2;
@@ -62,9 +62,11 @@ export class Renderer {
   note(e) {
     const add = f => this.fx.push({ t: 0, ...f });
     if (e.type === 'shot') add({ kind: 'tracer', life: 0.07, ...e, type: 0 });
+    if (e.type === 'bomb') add({ kind: 'blast', life: 0.55, x: e.x, y: e.y, r: e.r });
+    if (e.type === 'boost' && e.id === 'strike') add({ kind: 'flash', life: 0.35, x: 0, y: 0 });
     if (e.type === 'blast') add({ kind: 'blast', life: 0.4, x: e.x, y: e.y, r: e.r });
     if (e.type === 'tar') add({ kind: 'tar', life: 1.6, x: e.x, y: e.y, r: e.r });
-    if (e.type === 'build' || e.type === 'sell') add({ kind: 'dust', life: 0.45, x: e.x, y: e.y });
+    if (['build', 'sell', 'unlock'].includes(e.type)) add({ kind: 'dust', life: 0.45, x: e.x, y: e.y });
     if (e.type === 'summon') add({ kind: 'ring', life: 0.7, x: e.x, y: e.y });
     if (e.type === 'leak') add({ kind: 'text', life: 1.2, x: e.x, y: e.y - 18, text: `−${e.lives}`, color: '#ff8d7a' });
     if (e.type === 'payout') add({ kind: 'text', life: 1.4, x: e.x, y: e.y - 16, text: `+${e.amount}`, color: '#ffe08a' });
@@ -98,7 +100,9 @@ export class Renderer {
 
     this.drawCryptGlow(c, game);
     this.drawSpots(c, game, ui);
-    for (const e of [...game.enemies].sort((a, b) => a.radius - b.radius)) drawZombie(c, e, this.clock);
+    for (const e of [...game.enemies].sort((a, b) => a.radius - b.radius)) drawZombie(c, e, game.frozen > 0 ? 0 : this.clock);
+    if (game.frozen > 0) this.drawIce(c, game);
+    if (game.overdrive > 0) this.drawOverdrive(c, game);
     for (const t of game.towers.values()) drawTower(c, t);
     this.drawShells(c, game);
     for (const t of game.towers.values()) if (t.drone) drawDrone(c, t.drone, t.level, this.clock);
@@ -110,6 +114,26 @@ export class Renderer {
         k.fillStyle = e.slow < 1 ? '#8f7fb0' : '#d8412f';
         k.fillRect(-w / 2, y, w * Math.max(0, e.hp / e.maxHp), 3);
       });
+    }
+  }
+
+  drawIce(c, game) {
+    c.globalAlpha = Math.min(1, game.frozen * 2);
+    for (const e of game.enemies) {
+      const r = e.radius * 1.45;
+      c.fillStyle = 'rgba(150,214,235,.5)'; c.strokeStyle = 'rgba(236,250,255,.95)'; c.lineWidth = 1.6;
+      c.beginPath();
+      for (let i = 0; i < 7; i++) c.lineTo(e.x + Math.cos(i * 0.9 + e.id) * r * (i % 2 ? 1.1 : 0.9), e.y + Math.sin(i * 0.9 + e.id) * r * (i % 2 ? 1.1 : 0.9));
+      c.closePath(); c.fill(); c.stroke();
+    }
+    c.globalAlpha = 1;
+  }
+
+  drawOverdrive(c, game) {
+    const beat = (this.clock * 2) % 1;
+    for (const t of game.towers.values()) if (t.type !== 'mine') {
+      c.strokeStyle = `rgba(255,160,60,${1 - beat})`; c.lineWidth = 4;
+      c.beginPath(); c.arc(t.x, t.y, 20 + beat * 14, 0, TAU); c.stroke();
     }
   }
 
@@ -127,7 +151,9 @@ export class Renderer {
     const pulse = 0.5 + 0.5 * Math.sin(this.clock * 3.2);
     for (const s of this.map.spots) {
       if (game.towers.has(s.id)) continue;
-      const ready = ui.armed ? game.fits(s.id, ui.armed) : s.site === 'ground' && game.phase === 'ready' && !game.towers.size;
+      const shut = game.locked.has(s.id);
+      if (shut) drawLock(c, s, this.turned);
+      const ready = !shut && (ui.armed ? game.fits(s.id, ui.armed) : s.site === 'ground' && game.phase === 'ready' && !game.towers.size);
       if (!ready && s.id !== ui.hover) continue;
       c.strokeStyle = `rgba(255,233,168,${ready ? 0.45 + pulse * 0.5 : 0.9})`;
       c.lineWidth = 2.5;
@@ -137,9 +163,9 @@ export class Renderer {
     if (!at) return;
     const tower = game.towers.get(at.id);
     const wanted = ui.preview || ui.armed;
-    const type = tower ? tower.type : game.fits(at.id, wanted) ? wanted : null;
-    if (type && TOWERS[type].levels[0].range) {
-      const from = tower?.drone ?? at, r = TOWERS[type].levels[tower ? tower.level : 0].range;
+    const type = tower ? tower.type : !game.locked.has(at.id) && game.fits(at.id, wanted) ? wanted : null;
+    if (type && game.levels[type][0].range) {
+      const from = tower?.drone ?? at, r = game.levels[type][tower ? tower.level : 0].range;
       c.fillStyle = 'rgba(255,240,200,.13)'; c.strokeStyle = 'rgba(255,240,200,.75)'; c.lineWidth = 1.5;
       c.beginPath(); c.arc(from.x, from.y, r, 0, TAU); c.fill(); c.stroke();
     }
@@ -179,6 +205,8 @@ export class Renderer {
       } else if (f.kind === 'dust') {
         c.globalAlpha = q * 0.7;
         for (let i = 0; i < 8; i++) disc(c, f.x + Math.cos(i * 0.785) * (12 + p * 18), f.y + Math.sin(i * 0.785) * (12 + p * 18), 6 * q, '#d9c49a');
+      } else if (f.kind === 'flash') {
+        c.globalAlpha = q * 0.45; c.fillStyle = '#fff2d0'; c.fillRect(0, 0, this.map.width, this.map.height);
       } else if (f.kind === 'ring') {
         c.globalAlpha = q; c.strokeStyle = '#b2e860'; c.lineWidth = 4;
         c.beginPath(); c.arc(f.x, f.y, 20 + p * 40, 0, TAU); c.stroke();
@@ -438,6 +466,25 @@ function drawZombie(c, e, clock) {
   disc(c, 6, -2.3, 1.2, '#f6e27a'); disc(c, 6, 2.1, 1.2, '#f6e27a');
   if (e.type === 'boss') { disc(c, 1, 0, 8, '#1b171e'); disc(c, 0.6, -0.6, 7, '#352e3a'); disc(c, 0.6, 0, 4.6, '#b3202a'); disc(c, 0.3, -0.5, 4, '#2a242e'); }
   if (e.type === 'brute') { disc(c, 0, 2, 1.8, '#c9584a'); disc(c, -1, -9, 3.4, col(k.dark)); }
+  c.restore();
+}
+
+// Boards, a chain and a padlock over a slot that has not been bought.
+function drawLock(c, { x, y }, turned) {
+  c.save();
+  c.translate(x, y);
+  if (turned) c.rotate(-Math.PI / 2);
+  box(c, -20, -20, 40, 40, 'rgba(26,18,22,.5)', 6);
+  for (const a of [-0.72, 0.72]) {
+    c.save(); c.rotate(a);
+    box(c, -25, -3, 52, 10, SHADOW, 2); box(c, -26, -5, 52, 10, '#5d432e', 2); box(c, -26, -5, 52, 4, '#7f6042', 2);
+    disc(c, -21, 0, 1.4, '#2a1d14'); disc(c, 21, 0, 1.4, '#2a1d14');
+    c.restore();
+  }
+  c.strokeStyle = '#3b3f45'; c.lineWidth = 6; c.beginPath(); c.arc(0, -4, 6, Math.PI, 0); c.stroke();
+  c.strokeStyle = '#cfd6d8'; c.lineWidth = 3; c.beginPath(); c.arc(0, -4, 6, Math.PI, 0); c.stroke();
+  box(c, -10, -4, 20, 16, '#7d5410', 3); box(c, -9, -4, 18, 14, '#e2a92f', 3); box(c, -9, -4, 18, 4, '#ffd976', 3);
+  disc(c, 0, 3, 2.4, '#3a2708'); box(c, -1, 3, 2, 5, '#3a2708');
   c.restore();
 }
 

@@ -15,7 +15,10 @@ It is made to be served from GitHub Pages at `apexplay.github.io/atu`; all paths
 | `src/mapgen.js` | Turns a level into a map and grows its terrain from the seed |
 | `src/game.js` | The rules: waves, movement, shooting, gold. No drawing |
 | `src/render.js` | All the drawing |
-| `src/save.js` | The crystals a player keeps, stored in their browser |
+| `src/home.js` | The home screen: difficulties, skill tree and boost shop |
+| `src/progress.js` | The upgrades and boosts, with prices and effects |
+| `src/icons.js` | Pictures for upgrades and boosts |
+| `src/save.js` | Crystals, upgrades and boosts a player owns, stored in their browser |
 | `src/sound.js` | Synthesised sound effects |
 | `src/main.js` | Buttons, keys and the game loop |
 
@@ -29,6 +32,17 @@ It is made to be served from GitHub Pages at `apexplay.github.io/atu`; all paths
 
 Every wave beaten pays `crystals` for the chosen difficulty, and winning adds `winCrystals`. Both are
 in `DIFFICULTIES`. They are saved as each wave ends, win or lose.
+
+## Upgrades and boosts
+
+Crystals buy both, on the home screen. `src/progress.js` lists them with their prices and effects.
+Upgrades are permanent and form the skill tree in `src/home.js`. Boosts are used up, once per kind
+per wave.
+
+## Locked slots
+
+The spots in a level's `locked` list, and one roof space, start every game locked. `SLOT_COST` in
+`src/config.js` is the price in gold. A bought slot stays open until that game ends.
 
 ## Gold mines
 
@@ -52,4 +66,4 @@ and 21, so every game ends on one. Medium plays the level file's numbers exactly
 
 `1` to `4` choose a difficulty when asked. In the game:
 
-`1` to `5` choose a tower, `Q` `E` move between spots, `U` upgrade, `X` sell, `N` send the wave, `P` pause, `Esc` deselect.
+`1` to `5` choose a tower, `Q` `E` move between spots, `U` upgrade or buy the slot, `X` sell, `N` send the wave, `P` pause, `Esc` deselect.

@@ -1,19 +1,54 @@
 // What the player keeps between games. It lives in this browser only.
 // Other games share the apexplay.github.io address, so the key is named after this one.
+import { UPGRADES, BOOSTS, unlocked } from './progress.js';
+
 const KEY = 'against-the-undead';
 let memory = { crystals: 0 }; // used when the browser refuses storage
 
+const whole = n => (Number.isSafeInteger(n) && n >= 0 ? n : 0);
+
+// Always reads afresh, so two open tabs do not undo each other. Unknown or damaged parts are dropped.
 function read() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(KEY));
-    if (Number.isSafeInteger(saved?.crystals) && saved.crystals >= 0) memory = saved;
-  } catch { /* storage is off or damaged: carry on with what we have */ }
-  return memory;
+  let saved = memory;
+  try { saved = JSON.parse(localStorage.getItem(KEY)) ?? memory; } catch { /* storage is off or damaged */ }
+  return {
+    crystals: whole(saved.crystals),
+    upgrades: Array.isArray(saved.upgrades) ? [...new Set(saved.upgrades)].filter(id => Object.hasOwn(UPGRADES, id)) : [],
+    boosts: Object.fromEntries(Object.keys(BOOSTS).map(id => [id, whole(saved.boosts?.[id])])),
+  };
+}
+
+function write(next) {
+  memory = next;
+  try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { /* kept for this visit only */ }
 }
 
 export const crystals = () => read().crystals;
+export const upgrades = () => read().upgrades;
+export const boosts = () => read().boosts;
 
 export function addCrystals(amount) {
-  memory = { ...read(), crystals: read().crystals + amount };
-  try { localStorage.setItem(KEY, JSON.stringify(memory)); } catch { /* kept for this visit only */ }
+  const s = read();
+  write({ ...s, crystals: s.crystals + amount });
+}
+
+export function buyUpgrade(id) {
+  const s = read(), { cost } = UPGRADES[id];
+  if (s.upgrades.includes(id) || !unlocked(id, s.upgrades) || s.crystals < cost) return false;
+  write({ ...s, crystals: s.crystals - cost, upgrades: [...s.upgrades, id] });
+  return true;
+}
+
+export function buyBoost(id) {
+  const s = read(), { cost } = BOOSTS[id];
+  if (s.crystals < cost) return false;
+  write({ ...s, crystals: s.crystals - cost, boosts: { ...s.boosts, [id]: s.boosts[id] + 1 } });
+  return true;
+}
+
+export function takeBoost(id) {
+  const s = read();
+  if (!s.boosts[id]) return false;
+  write({ ...s, boosts: { ...s.boosts, [id]: s.boosts[id] - 1 } });
+  return true;
 }

@@ -2,19 +2,23 @@
 import level from '../levels/level1.js';
 import { Game } from './game.js';
 import { Renderer, drawTower } from './render.js';
-import { TOWERS, ENEMIES, DIFFICULTIES, START_LIVES } from './config.js';
+import { TOWERS, ENEMIES, DIFFICULTIES } from './config.js';
+import { BOOSTS } from './progress.js';
+import { initHome, showHome, leaveHome, isHome, homeKey, focusLast } from './home.js';
+import { icon } from './icons.js';
 import * as sound from './sound.js';
 import * as save from './save.js';
 
 const $ = id => document.getElementById(id);
 const STEP = 1 / 60;
 const types = Object.keys(TOWERS);
-let game, renderer, difficulty = 'medium', speed = 1, paused = false, bannerTimer;
+let game, renderer, difficulty = 'medium', speed = 1, paused = false, stock = save.boosts(), bannerTimer;
 // selected: chosen spot id. armed: tower type waiting for a spot. preview: type under the pointer.
 const ui = { selected: null, armed: null, hover: null, preview: null };
 
 function newGame() {
-  game = new Game(level, difficulty);
+  game = new Game(level, difficulty, save.upgrades());
+  stock = save.boosts();
   renderer = new Renderer($('map'), game.map);
   Object.assign(ui, { selected: null, armed: null, hover: null, preview: null });
   paused = false;
@@ -24,23 +28,16 @@ function newGame() {
   refresh();
 }
 
-// The map shows behind the question, but nothing else can be used until it is answered.
-function askDifficulty() {
+function goHome() {
   newGame();
-  text('total', save.crystals());
-  setChoosing(true);
-  $('levels').querySelector(`[data-level=${difficulty}]`).focus();
-}
-
-function setChoosing(on) {
-  $('choose').hidden = !on;
-  for (const el of [document.querySelector('header'), document.querySelector('footer'), $('map')]) el.inert = on;
+  showHome('play');
+  focusLast();
 }
 
 function choose(id) {
   difficulty = id;
+  leaveHome();
   newGame();
-  setChoosing(false);
   banner(DIFFICULTIES[id].name);
 }
 
@@ -86,14 +83,23 @@ function refresh() {
   text('gold', game.gold);
   text('wave', `${game.wave} of ${game.waves.length}`);
 
-  const tower = game.towers.get(ui.selected);
-  $('shop').hidden = !!tower;
-  $('detail').hidden = !tower;
+  const tower = game.towers.get(ui.selected), shut = game.locked.has(ui.selected);
+  $('shop').hidden = !!tower || shut;
+  $('detail').hidden = !tower && !shut;
+  $('sell').hidden = shut;
+  if (shut) {
+    const cost = game.slotCost(ui.selected);
+    text('dName', game.map.spots[ui.selected].site === 'roof' ? 'Locked drone slot' : 'Locked tower slot');
+    text('dStats', 'Buy it to build here. It stays open until this game ends.');
+    text('dNext', '');
+    text('upgrade', game.gold < cost ? `Need ${cost - game.gold} more gold` : `Buy slot for ${cost}`);
+    $('upgrade').disabled = game.gold < cost || game.over;
+  }
   if (tower) {
     const cost = game.upgradeCost(tower);
     text('dName', `${TOWERS[tower.type].name}, level ${tower.level + 1}`);
     text('dStats', describe(game.stats(tower)));
-    text('dNext', cost ? `Next: ${describe(TOWERS[tower.type].levels[tower.level + 1])}` : 'Fully upgraded');
+    text('dNext', cost ? `Next: ${describe(game.levels[tower.type][tower.level + 1])}` : 'Fully upgraded');
     text('upgrade', cost ? `Upgrade for ${cost}` : 'Top level');
     $('upgrade').disabled = !cost || game.gold < cost || game.over;
     text('sell', `Sell for ${game.sellValue(tower)}`);
@@ -105,9 +111,18 @@ function refresh() {
     b.setAttribute('aria-pressed', ui.armed === b.dataset.type);
   }
 
+  $('boostBar').hidden = !Object.values(stock).some(Boolean);
+  for (const b of $('boostBar').children) {
+    const { id } = b.dataset;
+    b.hidden = !stock[id];
+    b.disabled = !game.canBoost(id);
+    b.lastChild.textContent = stock[id];
+  }
+
   const next = game.waves[game.wave];
   const show = ui.armed || ui.preview, spot = game.map.spots[ui.selected];
-  if (show && !tower && !game.over) text('hint', `${TOWERS[show].blurb}. ${ui.armed ? 'Now pick' : 'Goes on'} ${placeFor(show)}.`);
+  if (shut && !game.over) text('hint', 'This slot is locked.');
+  else if (show && !tower && !game.over) text('hint', `${TOWERS[show].blurb}. ${ui.armed ? 'Now pick' : 'Goes on'} ${placeFor(show)}.`);
   else if (spot && !tower && !game.over) text('hint', SITES[spot.site].empty);
   else if (game.phase === 'ready') text('hint', 'Pick a paved spot, then a tower.');
   else if (game.phase === 'wave') text('hint', `${game.enemies.length + game.queue.length} zombies left in this wave.`);
@@ -148,24 +163,18 @@ for (const [i, type] of types.entries()) {
   $('shop').append(b);
 }
 
-const percent = (value, more, less) => (value === 1 ? null : `${Math.round(Math.abs(value - 1) * 100)}% ${value > 1 ? more : less}`);
-for (const [id, d] of Object.entries(DIFFICULTIES)) {
-  const b = document.createElement('button'), name = document.createElement('b'), note = document.createElement('small');
-  b.dataset.level = id;
-  name.textContent = d.name;
-  note.textContent = [
-    `${d.waves} waves`,
-    percent(d.cost, 'pricier towers', 'cheaper towers'),
-    percent(d.health, 'more zombie health', 'less zombie health'),
-    percent(d.speed, 'faster zombies', 'slower zombies'),
-    d.extra ? `${d.extra}% more zombies` : null,
-  ].filter(Boolean).join(', ') + (id === 'medium' ? ', standard prices and zombies' : '');
-  const reward = document.createElement('small');
-  reward.className = 'reward';
-  reward.textContent = `${d.crystals} crystal${d.crystals > 1 ? 's' : ''} per wave, ${d.winCrystals} more for winning`;
-  b.append(name, note, reward);
-  b.onclick = () => choose(id);
-  $('levels').append(b);
+for (const [id, b] of Object.entries(BOOSTS)) {
+  const button = document.createElement('button');
+  button.dataset.id = id;
+  button.title = `${b.text}. Once per wave.`;
+  button.innerHTML = `${icon(id)}<span></span><i></i>`;
+  button.querySelector('span').textContent = b.name;
+  button.onclick = () => {
+    if (game.canBoost(id) && save.takeBoost(id)) game.useBoost(id);
+    stock = save.boosts();
+    refresh();
+  };
+  $('boostBar').append(button);
 }
 
 // ---------- Controls ----------
@@ -178,13 +187,13 @@ function tryBuild(spot, type) {
 }
 
 function pickType(type) {
-  if (ui.selected !== null && !game.towers.has(ui.selected) && game.fits(ui.selected, type)) tryBuild(ui.selected, type);
+  if (ui.selected !== null && !game.locked.has(ui.selected) && !game.towers.has(ui.selected) && game.fits(ui.selected, type)) tryBuild(ui.selected, type);
   else { ui.armed = ui.armed === type ? null : type; ui.selected = null; }
   refresh();
 }
 
 function pickSpot(id) {
-  if (id !== null && ui.armed && !game.towers.has(id)) tryBuild(id, ui.armed);
+  if (id !== null && ui.armed && !game.locked.has(id) && !game.towers.has(id)) tryBuild(id, ui.armed);
   else { ui.selected = id === ui.selected ? null : id; ui.armed = null; }
   refresh();
 }
@@ -210,11 +219,11 @@ const act = {
     $('mute').textContent = m ? 'Sound off' : 'Sound on';
     sound.setMuted(m);
   },
-  upgrade: () => game.upgrade(ui.selected),
+  upgrade: () => (game.locked.has(ui.selected) ? game.unlock(ui.selected) : game.upgrade(ui.selected)),
   sell: () => game.sell(ui.selected),
   close: () => { ui.selected = ui.armed = null; },
   again: newGame,
-  change: askDifficulty,
+  change: goHome,
 };
 for (const [id, fn] of Object.entries(act)) $(id).onclick = () => { fn(); refresh(); };
 
@@ -229,11 +238,7 @@ addEventListener('keydown', ev => {
   sound.unlock();
   if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
   const k = ev.key.toLowerCase(), n = game.map.spots.length;
-  if (!$('choose').hidden) {
-    const id = Object.keys(DIFFICULTIES)[k - 1];
-    if (id) choose(id);
-    return;
-  }
+  if (isHome()) { homeKey(k); return; }
   if (types[k - 1]) pickType(types[k - 1]);
   else if (k === 'q' || k === 'e') { // walk through the spots without a mouse
     ui.selected = ui.selected === null ? 0 : (ui.selected + (k === 'e' ? 1 : n - 1)) % n;
@@ -255,6 +260,7 @@ function handle(e) {
   if (e.type === 'wave') banner(e.boss ? `Boss wave: ${ENEMIES.boss.name}` : `Wave ${e.number}`, e.boss);
   if (e.type === 'crystals') save.addCrystals(e.amount); // banked at once, so closing the page loses nothing
   if (e.type === 'clear') banner(`Wave cleared: +${e.bonus} gold, +${e.crystals} crystal${e.crystals > 1 ? 's' : ''}`);
+  if (e.type === 'boost') banner(BOOSTS[e.id].name);
   if (e.type === 'leak') { $('livesBox').classList.remove('hit'); void $('livesBox').offsetWidth; $('livesBox').classList.add('hit'); }
   if (e.type === 'won' || e.type === 'lost') {
     const won = e.type === 'won';
@@ -265,7 +271,7 @@ function handle(e) {
       ['Gold Earned', game.earned],
       ['Enemies Killed', game.kills],
       ['Waves Beaten', `${won ? game.wave : game.wave - 1} of ${game.waves.length}`],
-      ['Lives Left', `${game.lives} of ${START_LIVES}`],
+      ['Lives Left', `${game.lives} of ${game.maxLives}`],
       ['Towers Placed', game.placed],
       ['Crystals Earned', won ? `${game.crystals} (${game.difficulty.winCrystals} for winning)` : game.crystals],
       ['Total Crystals', save.crystals()],
@@ -294,7 +300,8 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
-askDifficulty();
+initHome(choose);
+goHome();
 new ResizeObserver(fit).observe($('stage'));
 requestAnimationFrame(frame);
 window.atu = { get game() { return game; }, ui }; // for poking at the game from the console
