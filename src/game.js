@@ -1,11 +1,24 @@
 // The rules of the game. No drawing and no page access, so tests can run it in Node.
-import { TOWERS, ENEMIES, START_GOLD, START_LIVES, SELL_RATE, BREAK_SECONDS, EARLY_GOLD_PER_SECOND, TILE } from './config.js';
+import { DIFFICULTIES, TOWERS, ENEMIES, START_GOLD, START_LIVES, SELL_RATE, BREAK_SECONDS, EARLY_GOLD_PER_SECOND, TILE } from './config.js';
 import { generateMap } from './mapgen.js';
 
+// Adds `percent` more zombies to a wave, rounded down over the whole wave. The extras are shared
+// out in proportion to the group sizes, and never include a second boss.
+export function enlarge(wave, percent) {
+  const groups = wave.groups.map(g => ({ ...g }));
+  const total = groups.reduce((n, g) => n + g.count, 0);
+  const open = groups.filter(g => g.type !== 'boss').map(g => ({ g, base: g.count }));
+  for (let extra = Math.floor(total * percent / 100); extra > 0 && open.length; extra--) {
+    open.reduce((a, b) => ((b.g.count + 1) / b.base < (a.g.count + 1) / a.base ? b : a)).g.count++;
+  }
+  return { ...wave, groups };
+}
+
 export class Game {
-  constructor(level) {
+  constructor(level, difficulty = 'medium') {
+    this.difficulty = DIFFICULTIES[difficulty];
     this.map = generateMap(level);
-    this.waves = level.waves;
+    this.waves = level.waves.map(w => enlarge(w, this.difficulty.extra));
     this.gold = START_GOLD;
     this.lives = START_LIVES;
     this.wave = 0; // how many waves have been started
@@ -34,19 +47,20 @@ export class Game {
     this.gold += this.earlyBonus;
     const wave = this.waves[this.wave++];
     this.queue = wave.groups
-      .flatMap(g => Array.from({ length: g.count }, (_, i) => ({ type: g.type, hp: wave.toughness, at: this.time + (g.delay || 0) + i * g.gap })))
+      .flatMap(g => Array.from({ length: g.count }, (_, i) => ({ type: g.type, hp: (wave.toughness ?? 1) * this.difficulty.health, at: this.time + (g.delay || 0) + i * g.gap })))
       .sort((a, b) => a.at - b.at);
     this.phase = 'wave';
     this.emit('wave', { number: this.wave, boss: !!wave.boss });
     return true;
   }
 
+  placeCost(type) { return Math.round(TOWERS[type].levels[0].cost * this.difficulty.cost); }
   stats(tower) { return TOWERS[tower.type].levels[tower.level]; }
   upgradeCost(tower) { return TOWERS[tower.type].levels[tower.level + 1]?.cost ?? null; }
   sellValue(tower) { return Math.floor(tower.spent * SELL_RATE); }
 
   build(spotId, type) {
-    const spot = this.map.spots[spotId], cost = TOWERS[type]?.levels[0].cost;
+    const spot = this.map.spots[spotId], cost = TOWERS[type] && this.placeCost(type);
     if (!spot || !cost || this.over || this.towers.has(spotId) || this.gold < cost) return false;
     this.gold -= cost;
     this.towers.set(spotId, { spotId, type, level: 0, spent: cost, x: spot.x, y: spot.y, angle: -Math.PI / 2, cooldown: 0, recoil: 0 });

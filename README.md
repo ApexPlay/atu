@@ -11,7 +11,7 @@ It is made to be served from GitHub Pages at `apexplay.github.io/atu`; all paths
 | File | What it holds |
 | --- | --- |
 | `levels/level1.js` | Path, tower spots, terrain amounts, seed and the six waves |
-| `src/config.js` | Tower and zombie numbers, starting gold and lives |
+| `src/config.js` | Tower and zombie numbers, starting gold and lives, the four difficulties |
 | `src/mapgen.js` | Turns a level into a map and grows its terrain from the seed |
 | `src/game.js` | The rules: waves, movement, shooting, gold. No drawing |
 | `src/render.js` | All the drawing |
@@ -24,6 +24,14 @@ It is made to be served from GitHub Pages at `apexplay.github.io/atu`; all paths
 - `path` legs must be straight. `spots` must be on free land; the game reports an error if one is not.
 - For a new level, copy `levels/level1.js` and import it in `src/main.js`.
 
+## Difficulty
+
+The player picks Easy, Medium, Hard or Nightmare when the game opens. `DIFFICULTIES` in
+`src/config.js` sets the price of placing towers, zombie health and the share of extra zombies.
+Medium plays the level file exactly as written. Extra zombies are rounded down per wave.
+
 ## Keys
+
+`1` to `4` choose a difficulty when asked. In the game:
 
 `1` `2` `3` choose a tower, `Q` `E` move between spots, `U` upgrade, `X` sell, `N` send the wave, `P` pause, `Esc` deselect.

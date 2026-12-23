@@ -1,8 +1,8 @@
 // Run with `npm test`. Checks the map and plays level 1 with a few simple strategies.
 import assert from 'node:assert/strict';
-import { Game } from '../src/game.js';
+import { Game, enlarge } from '../src/game.js';
 import { generateMap, PATH, SPOT, FLAT } from '../src/mapgen.js';
-import { TOWERS } from '../src/config.js';
+import { TOWERS, DIFFICULTIES } from '../src/config.js';
 import level from '../levels/level1.js';
 
 const a = generateMap(level), b = generateMap(level);
@@ -15,8 +15,8 @@ assert.equal(level.waves.length, 6);
 assert.deepEqual(level.waves.map(w => !!w.boss), [false, false, false, false, false, true]);
 
 // `plan` lists [spot, type] in build order; once all are built, the bot upgrades in the same order.
-function play(plan) {
-  const g = new Game(level), log = [];
+function play(plan, difficulty) {
+  const g = new Game(level, difficulty), log = [];
   for (let i = 0; i < 60 * 60 * 20 && !g.over; i++) {
     if (i % 30 === 0) {
       const next = plan.find(([s]) => !g.towers.has(s));
@@ -46,6 +46,30 @@ console.table(results);
 assert.equal(results.nothing.phase, 'lost');
 assert.equal(results.oneGunner.phase, 'lost');
 assert.equal(results.mix.phase, 'won', 'a sensible mixed defence wins');
+
+// Difficulty
+const count = w => w.groups.reduce((n, g) => n + g.count, 0);
+for (const [id, d] of Object.entries(DIFFICULTIES)) {
+  const g = new Game(level, id);
+  g.waves.forEach((w, i) => {
+    assert.equal(count(w), Math.floor(count(level.waves[i]) * (100 + d.extra) / 100), `${id} wave ${i + 1} size`);
+    assert.equal(w.groups.filter(x => x.type === 'boss').length, w.boss ? 1 : 0);
+    assert.ok(w.groups.every(x => x.type !== 'boss' || x.count === 1), 'only one boss');
+  });
+  g.build(0, 'gunner');
+  assert.equal(g.gold, 160 - Math.round(60 * d.cost));
+  g.startWave(); g.update(1 / 60);
+  assert.equal(g.enemies[0].maxHp, 42 * d.health);
+}
+assert.equal(count(enlarge({ groups: [{ type: 'walker', count: 8 }] }, 10)), 8, 'rounds down');
+const wide = [...mix, [0, 'tar'], [10, 'gunner'], [4, 'gunner'], [7, 'mortar'], [11, 'gunner']];
+const guns = [3, 5, 1, 6, 8, 2, 9, 0, 10, 4, 7, 11].map(s => [s, 'gunner']);
+const byLevel = {};
+for (const id of Object.keys(DIFFICULTIES)) for (const [n, p] of Object.entries({ four: guns.slice(0, 4), mix, wide, guns, guns8: guns.slice(0, 8) })) {
+  const r = play(p, id);
+  byLevel[`${id} ${n}`] = { phase: r.phase, wave: r.wave, lives: r.lives, log: r.log };
+}
+console.table(byLevel);
 
 const g = new Game(level);
 assert.equal(g.build(0, 'gunner'), true);

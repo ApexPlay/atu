@@ -7,6 +7,15 @@ export const SELL_RATE = 0.7;
 export const BREAK_SECONDS = 20; // pause between waves before the next starts by itself
 export const EARLY_GOLD_PER_SECOND = 1; // reward for sending the next wave early
 
+// `cost` multiplies the price of placing a tower (upgrades keep their price), `health` multiplies
+// zombie health, and `extra` is the percentage of additional zombies in each wave, rounded down.
+export const DIFFICULTIES = {
+  easy: { name: 'Easy', cost: 0.8, health: 0.75, extra: 0 },
+  medium: { name: 'Medium', cost: 1, health: 1, extra: 0 },
+  hard: { name: 'Hard', cost: 1.15, health: 1.1, extra: 10 },
+  nightmare: { name: 'Nightmare', cost: 1.3, health: 1.2, extra: 20 },
+};
+
 // Each tower has three levels. `cost` on level 1 is the build price, then the upgrade price.
 export const TOWERS = {
   gunner: {

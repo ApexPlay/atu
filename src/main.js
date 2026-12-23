@@ -2,18 +2,18 @@
 import level from '../levels/level1.js';
 import { Game } from './game.js';
 import { Renderer, drawTower } from './render.js';
-import { TOWERS, ENEMIES } from './config.js';
+import { TOWERS, ENEMIES, DIFFICULTIES } from './config.js';
 import * as sound from './sound.js';
 
 const $ = id => document.getElementById(id);
 const STEP = 1 / 60;
 const types = Object.keys(TOWERS);
-let game, renderer, speed = 1, paused = false, bannerTimer;
+let game, renderer, difficulty = 'medium', speed = 1, paused = false, bannerTimer;
 // selected: chosen spot id. armed: tower type waiting for a spot. preview: type under the pointer.
 const ui = { selected: null, armed: null, hover: null, preview: null };
 
 function newGame() {
-  game = new Game(level);
+  game = new Game(level, difficulty);
   renderer = new Renderer($('map'), game.map);
   Object.assign(ui, { selected: null, armed: null, hover: null, preview: null });
   paused = false;
@@ -21,6 +21,25 @@ function newGame() {
   $('banner').classList.remove('show');
   fit();
   refresh();
+}
+
+// The map shows behind the question, but nothing else can be used until it is answered.
+function askDifficulty() {
+  newGame();
+  setChoosing(true);
+  $('levels').querySelector(`[data-level=${difficulty}]`).focus();
+}
+
+function setChoosing(on) {
+  $('choose').hidden = !on;
+  for (const el of [document.querySelector('header'), document.querySelector('footer'), $('map')]) el.inert = on;
+}
+
+function choose(id) {
+  difficulty = id;
+  newGame();
+  setChoosing(false);
+  banner(DIFFICULTIES[id].name);
 }
 
 function fit() {
@@ -70,7 +89,8 @@ function refresh() {
     $('sell').disabled = game.over;
   }
   for (const b of $('shop').children) {
-    b.classList.toggle('poor', game.gold < TOWERS[b.dataset.type].levels[0].cost);
+    b.classList.toggle('poor', game.gold < game.placeCost(b.dataset.type));
+    b.lastChild.textContent = game.placeCost(b.dataset.type);
     b.setAttribute('aria-pressed', ui.armed === b.dataset.type);
   }
 
@@ -107,7 +127,6 @@ for (const [i, type] of types.entries()) {
   label.firstChild.textContent = t.name;
   label.lastChild.textContent = t.blurb;
   const cost = document.createElement('i');
-  cost.textContent = t.levels[0].cost;
   b.append(icon, label, cost);
   b.onclick = () => pickType(type);
   b.onpointerenter = () => { ui.preview = type; };
@@ -115,12 +134,27 @@ for (const [i, type] of types.entries()) {
   $('shop').append(b);
 }
 
+const percent = (value, more, less) => (value === 1 ? null : `${Math.round(Math.abs(value - 1) * 100)}% ${value > 1 ? more : less}`);
+for (const [id, d] of Object.entries(DIFFICULTIES)) {
+  const b = document.createElement('button'), name = document.createElement('b'), note = document.createElement('small');
+  b.dataset.level = id;
+  name.textContent = d.name;
+  note.textContent = [
+    percent(d.cost, 'dearer towers', 'cheaper towers'),
+    percent(d.health, 'more zombie health', 'less zombie health'),
+    d.extra ? `${d.extra}% more zombies` : null,
+  ].filter(Boolean).join(', ') || 'Standard prices and zombies';
+  b.append(name, note);
+  b.onclick = () => choose(id);
+  $('levels').append(b);
+}
+
 // ---------- Controls ----------
 
 function tryBuild(spot, type) {
   if (game.build(spot, type)) {
     ui.selected = spot; ui.armed = null; ui.preview = null;
-  } else if (!game.over) banner(`You need ${TOWERS[type].levels[0].cost} gold`);
+  } else if (!game.over) banner(`You need ${game.placeCost(type)} gold`);
 }
 
 function pickType(type) {
@@ -160,6 +194,7 @@ const act = {
   sell: () => game.sell(ui.selected),
   close: () => { ui.selected = ui.armed = null; },
   again: newGame,
+  change: askDifficulty,
 };
 for (const [id, fn] of Object.entries(act)) $(id).onclick = () => { fn(); refresh(); };
 
@@ -174,6 +209,11 @@ addEventListener('keydown', ev => {
   sound.unlock();
   if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
   const k = ev.key.toLowerCase(), n = game.map.spots.length;
+  if (!$('choose').hidden) {
+    const id = Object.keys(DIFFICULTIES)[k - 1];
+    if (id) choose(id);
+    return;
+  }
   if (types[k - 1]) pickType(types[k - 1]);
   else if (k === 'q' || k === 'e') { // walk through the spots without a mouse
     ui.selected = ui.selected === null ? 0 : (ui.selected + (k === 'e' ? 1 : n - 1)) % n;
@@ -199,8 +239,8 @@ function handle(e) {
     const won = e.type === 'won';
     text('endTitle', won ? 'The farm still stands' : 'The farm has fallen');
     text('endText', won
-      ? `All ${game.waves.length} waves beaten with ${game.lives} lives left and ${game.kills} zombies put back in the ground.`
-      : `You reached wave ${game.wave} of ${game.waves.length} and stopped ${game.kills} zombies.`);
+      ? `All ${game.waves.length} waves beaten on ${game.difficulty.name} with ${game.lives} lives left and ${game.kills} zombies put back in the ground.`
+      : `You reached wave ${game.wave} of ${game.waves.length} on ${game.difficulty.name} and stopped ${game.kills} zombies.`);
     $('banner').classList.remove('show');
     $('end').hidden = false;
     $('again').focus();
@@ -219,7 +259,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
-newGame();
+askDifficulty();
 new ResizeObserver(fit).observe($('stage'));
 requestAnimationFrame(frame);
 window.atu = { get game() { return game; }, ui }; // for poking at the game from the console
