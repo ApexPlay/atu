@@ -1,0 +1,225 @@
+// Connects the rules, the drawing and the controls.
+import level from '../levels/level1.js';
+import { Game } from './game.js';
+import { Renderer, drawTower } from './render.js';
+import { TOWERS, ENEMIES } from './config.js';
+import * as sound from './sound.js';
+
+const $ = id => document.getElementById(id);
+const STEP = 1 / 60;
+const types = Object.keys(TOWERS);
+let game, renderer, speed = 1, paused = false, bannerTimer;
+// selected: chosen spot id. armed: tower type waiting for a spot. preview: type under the pointer.
+const ui = { selected: null, armed: null, hover: null, preview: null };
+
+function newGame() {
+  game = new Game(level);
+  renderer = new Renderer($('map'), game.map);
+  Object.assign(ui, { selected: null, armed: null, hover: null, preview: null });
+  paused = false;
+  $('end').hidden = true;
+  $('banner').classList.remove('show');
+  fit();
+  refresh();
+}
+
+function fit() {
+  const b = $('stage').getBoundingClientRect();
+  renderer.resize(b.width, b.height);
+}
+
+function banner(text, big) {
+  $('banner').textContent = text;
+  $('banner').className = big ? 'show big' : 'show';
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(() => $('banner').classList.remove('show'), big ? 3200 : 2000);
+}
+
+// ---------- Panels ----------
+
+const text = (id, v) => { if ($(id).textContent !== String(v)) $(id).textContent = v; };
+
+function describe(stats) {
+  const bits = [`${stats.damage} damage`, `${+stats.rate.toFixed(2)} shots/s`, `${stats.range} range`];
+  if (stats.slow) bits.push(`slows by ${Math.round((1 - stats.slow) * 100)}%`);
+  return bits.join(', ');
+}
+
+function waveSummary(wave) {
+  const n = {};
+  for (const g of wave.groups) n[g.type] = (n[g.type] || 0) + g.count;
+  return Object.entries(n).map(([t, c]) => (t === 'boss' ? ENEMIES.boss.name : `${c} ${ENEMIES[t].name.toLowerCase()}${c > 1 ? 's' : ''}`)).join(', ');
+}
+
+function refresh() {
+  text('lives', game.lives);
+  text('gold', game.gold);
+  text('wave', `${game.wave} of ${game.waves.length}`);
+
+  const tower = game.towers.get(ui.selected);
+  $('shop').hidden = !!tower;
+  $('detail').hidden = !tower;
+  if (tower) {
+    const cost = game.upgradeCost(tower);
+    text('dName', `${TOWERS[tower.type].name}, level ${tower.level + 1}`);
+    text('dStats', describe(game.stats(tower)));
+    text('dNext', cost ? `Next: ${describe(TOWERS[tower.type].levels[tower.level + 1])}` : 'Fully upgraded');
+    text('upgrade', cost ? `Upgrade for ${cost}` : 'Top level');
+    $('upgrade').disabled = !cost || game.gold < cost || game.over;
+    text('sell', `Sell for ${game.sellValue(tower)}`);
+    $('sell').disabled = game.over;
+  }
+  for (const b of $('shop').children) {
+    b.classList.toggle('poor', game.gold < TOWERS[b.dataset.type].levels[0].cost);
+    b.setAttribute('aria-pressed', ui.armed === b.dataset.type);
+  }
+
+  const next = game.waves[game.wave];
+  if (game.phase === 'ready') text('hint', ui.armed ? 'Now pick a paved spot on the map.' : ui.selected !== null && !tower ? 'Pick a tower to build here.' : 'Pick a paved spot, then a tower.');
+  else if (game.phase === 'wave') text('hint', `${game.enemies.length + game.queue.length} zombies left in this wave.`);
+  else if (game.phase === 'break') text('hint', `Next: ${waveSummary(next)}.`);
+  else text('hint', game.phase === 'won' ? 'Every wave beaten.' : 'The zombies got in.');
+  $('go').disabled = !game.canStartWave;
+  const boss = next?.boss;
+  text('go', game.phase === 'ready' ? 'Start wave 1' : game.phase === 'break'
+    ? `${boss ? 'Boss wave' : `Wave ${game.wave + 1}`} in ${Math.ceil(game.breakLeft)}s${game.earlyBonus ? ` (now: +${game.earlyBonus})` : ''}`
+    : game.waves[game.wave - 1]?.boss ? 'Boss wave' : `Wave ${game.wave} running`);
+  text('pause', paused ? 'Resume' : 'Pause');
+  $('pause').setAttribute('aria-pressed', paused);
+  text('speed', `${speed}x speed`);
+
+  const b = game.boss;
+  $('bossBar').hidden = !b;
+  if (b) $('bossFill').style.width = `${Math.max(0, b.hp / b.maxHp * 100)}%`;
+}
+
+for (const [i, type] of types.entries()) {
+  const t = TOWERS[type], b = document.createElement('button');
+  b.dataset.type = type;
+  b.title = `${t.blurb}. ${describe(t.levels[0])}. Key ${i + 1}`;
+  const icon = document.createElement('canvas');
+  icon.width = icon.height = 96;
+  const c = icon.getContext('2d');
+  c.scale(2, 2);
+  drawTower(c, { type, level: 0, x: 23, y: 25, angle: -Math.PI / 4, recoil: 0 });
+  const label = document.createElement('span');
+  label.innerHTML = '<b></b><small></small>';
+  label.firstChild.textContent = t.name;
+  label.lastChild.textContent = t.blurb;
+  const cost = document.createElement('i');
+  cost.textContent = t.levels[0].cost;
+  b.append(icon, label, cost);
+  b.onclick = () => pickType(type);
+  b.onpointerenter = () => { ui.preview = type; };
+  b.onpointerleave = () => { ui.preview = null; };
+  $('shop').append(b);
+}
+
+// ---------- Controls ----------
+
+function tryBuild(spot, type) {
+  if (game.build(spot, type)) {
+    ui.selected = spot; ui.armed = null; ui.preview = null;
+  } else if (!game.over) banner(`You need ${TOWERS[type].levels[0].cost} gold`);
+}
+
+function pickType(type) {
+  if (ui.selected !== null && !game.towers.has(ui.selected)) tryBuild(ui.selected, type);
+  else { ui.armed = ui.armed === type ? null : type; ui.selected = null; }
+  refresh();
+}
+
+function pickSpot(id) {
+  if (id !== null && ui.armed && !game.towers.has(id)) tryBuild(id, ui.armed);
+  else { ui.selected = id === ui.selected ? null : id; ui.armed = null; }
+  refresh();
+}
+
+function spotAt(ev) {
+  const p = renderer.toMap(ev.clientX, ev.clientY);
+  const reach = Math.max(25, 22 / renderer.scale); // stays finger-sized on small screens
+  let best = null, near = reach;
+  for (const s of game.map.spots) {
+    const d = Math.hypot(s.x - p.x, s.y - p.y);
+    if (d < near) { near = d; best = s.id; }
+  }
+  return best;
+}
+
+const act = {
+  go: () => game.startWave(),
+  pause: () => { if (!game.over) paused = !paused; },
+  speed: () => { speed = speed === 3 ? 1 : speed + 1; },
+  mute: () => {
+    const m = $('mute').getAttribute('aria-pressed') !== 'true';
+    $('mute').setAttribute('aria-pressed', m);
+    $('mute').textContent = m ? 'Sound off' : 'Sound on';
+    sound.setMuted(m);
+  },
+  upgrade: () => game.upgrade(ui.selected),
+  sell: () => game.sell(ui.selected),
+  close: () => { ui.selected = ui.armed = null; },
+  again: newGame,
+};
+for (const [id, fn] of Object.entries(act)) $(id).onclick = () => { fn(); refresh(); };
+
+$('map').onclick = ev => pickSpot(spotAt(ev));
+$('map').onpointermove = ev => {
+  ui.hover = ev.pointerType === 'mouse' ? spotAt(ev) : null;
+  $('map').style.cursor = ui.hover === null ? 'default' : 'pointer';
+};
+$('map').onpointerleave = () => { ui.hover = null; };
+addEventListener('pointerdown', sound.unlock);
+addEventListener('keydown', ev => {
+  sound.unlock();
+  if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  const k = ev.key.toLowerCase(), n = game.map.spots.length;
+  if (types[k - 1]) pickType(types[k - 1]);
+  else if (k === 'q' || k === 'e') { // walk through the spots without a mouse
+    ui.selected = ui.selected === null ? 0 : (ui.selected + (k === 'e' ? 1 : n - 1)) % n;
+    ui.armed = null;
+  } else if (k === 'n') act.go();
+  else if (k === 'p') act.pause();
+  else if (k === 'u') act.upgrade();
+  else if (k === 'x') act.sell();
+  else if (k === 'escape') act.close();
+  else return;
+  refresh();
+});
+
+// ---------- Loop ----------
+
+function handle(e) {
+  renderer.note(e);
+  sound.play(e);
+  if (e.type === 'wave') banner(e.boss ? `Boss wave: ${ENEMIES.boss.name}` : `Wave ${e.number}`, e.boss);
+  if (e.type === 'clear') banner(`Wave cleared, +${e.bonus} gold`);
+  if (e.type === 'leak') { $('livesBox').classList.remove('hit'); void $('livesBox').offsetWidth; $('livesBox').classList.add('hit'); }
+  if (e.type === 'won' || e.type === 'lost') {
+    const won = e.type === 'won';
+    text('endTitle', won ? 'The farm still stands' : 'The farm has fallen');
+    text('endText', won
+      ? `All ${game.waves.length} waves beaten with ${game.lives} lives left and ${game.kills} zombies put back in the ground.`
+      : `You reached wave ${game.wave} of ${game.waves.length} and stopped ${game.kills} zombies.`);
+    $('banner').classList.remove('show');
+    $('end').hidden = false;
+    $('again').focus();
+  }
+}
+
+let then = performance.now(), owed = 0;
+function frame(now) {
+  const dt = Math.min(0.1, (now - then) / 1000);
+  then = now;
+  if (!paused) owed += dt * speed;
+  while (owed >= STEP) { game.update(STEP); owed -= STEP; }
+  for (const e of game.events.splice(0)) handle(e);
+  renderer.draw(game, ui, paused ? 0 : dt);
+  refresh();
+  requestAnimationFrame(frame);
+}
+
+newGame();
+new ResizeObserver(fit).observe($('stage'));
+requestAnimationFrame(frame);
+window.atu = { get game() { return game; }, ui }; // for poking at the game from the console

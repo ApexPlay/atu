@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Against The Undead</title>
+<meta name="claude:search" content="Against The Undead is a zombie tower defense game seen from straight above. The player builds gunners, mortars and tar throwers on fixed paved spots beside a winding dirt path, and holds off five waves and a boss wave walking from a crypt to a farmhouse. Olive fields, trees and ponds in a dark plum frame.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Hold the farmhouse against six waves of zombies in this bird's-eye tower defense game.">
+<link rel="icon" href="icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Grenze+Gotisch:wght@700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Against The Undead</h1>
+  <dl>
+    <div id="livesBox"><dt>Lives</dt><dd id="lives">20</dd></div>
+    <div><dt>Gold</dt><dd id="gold">0</dd></div>
+    <div><dt>Wave</dt><dd id="wave">0 of 6</dd></div>
+  </dl>
+  <nav>
+    <button id="pause">Pause</button>
+    <button id="speed">1x speed</button>
+    <button id="mute" aria-pressed="false">Sound on</button>
+  </nav>
+</header>
+
+<main id="stage">
+  <canvas id="map" aria-label="Bird's-eye map of Harrow Farm. Press Q and E to move between tower spots."></canvas>
+  <div id="bossBar" hidden><span>The Gravedigger</span><div><div id="bossFill"></div></div></div>
+  <div id="banner" role="status"></div>
+  <div id="end" role="dialog" aria-labelledby="endTitle" hidden>
+    <h2 id="endTitle"></h2>
+    <p id="endText"></p>
+    <button id="again" class="main">Play again</button>
+  </div>
+</main>
+
+<footer>
+  <div id="shop"></div>
+  <div id="detail" hidden>
+    <p><b id="dName"></b><span id="dStats"></span><span id="dNext"></span></p>
+    <button id="upgrade" class="main"></button>
+    <button id="sell"></button>
+    <button id="close">Done</button>
+  </div>
+  <div id="call">
+    <button id="go" class="main">Start wave 1</button>
+    <p id="hint"></p>
+  </div>
+</footer>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,51 @@
+// All tunable numbers live here. Distances are in map units: one tile is TILE units.
+export const TILE = 48;
+
+export const START_GOLD = 160;
+export const START_LIVES = 20;
+export const SELL_RATE = 0.7;
+export const BREAK_SECONDS = 20; // pause between waves before the next starts by itself
+export const EARLY_GOLD_PER_SECOND = 1; // reward for sending the next wave early
+
+// Each tower has three levels. `cost` on level 1 is the build price, then the upgrade price.
+export const TOWERS = {
+  gunner: {
+    name: 'Gunner',
+    blurb: 'Fast shots at one zombie',
+    levels: [
+      { cost: 60, range: 125, damage: 9, rate: 2.2 },
+      { cost: 55, range: 140, damage: 15, rate: 2.6 },
+      { cost: 100, range: 160, damage: 24, rate: 3.2 },
+    ],
+  },
+  mortar: {
+    name: 'Mortar',
+    blurb: 'Slow shells that hit a crowd',
+    levels: [
+      { cost: 100, range: 165, damage: 32, rate: 0.55, splash: 46 },
+      { cost: 90, range: 180, damage: 54, rate: 0.6, splash: 52 },
+      { cost: 150, range: 200, damage: 90, rate: 0.7, splash: 60 },
+    ],
+  },
+  tar: {
+    name: 'Tar thrower',
+    blurb: 'Sticky tar that slows them down',
+    levels: [
+      { cost: 75, range: 110, damage: 4, rate: 0.9, splash: 34, slow: 0.6, slowTime: 1.8 },
+      { cost: 60, range: 125, damage: 8, rate: 1.0, splash: 42, slow: 0.5, slowTime: 2.1 },
+      { cost: 95, range: 140, damage: 14, rate: 1.2, splash: 50, slow: 0.4, slowTime: 2.4 },
+    ],
+  },
+};
+
+// `lives` is what a zombie costs you if it reaches the farmhouse.
+export const ENEMIES = {
+  walker: { name: 'Walker', hp: 42, speed: 44, bounty: 7, lives: 1, radius: 11 },
+  runner: { name: 'Runner', hp: 30, speed: 84, bounty: 7, lives: 1, radius: 10 },
+  brute: { name: 'Brute', hp: 210, speed: 31, bounty: 22, lives: 3, radius: 16 },
+  boss: {
+    name: 'The Gravedigger', hp: 3000, speed: 24, bounty: 200, lives: 20, radius: 25,
+    slowResist: 0.5, // slows are half as strong on the boss
+    summon: { type: 'walker', count: 3, every: 7 },
+  },
+};

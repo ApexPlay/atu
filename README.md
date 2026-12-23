@@ -1,0 +1,29 @@
+# Against The Undead
+
+A bird's-eye zombie tower defense game. Plain JavaScript and canvas, with no build step.
+It is made to be served from GitHub Pages at `apexplay.github.io/atu`; all paths are relative.
+
+    npm start    # serves the game at http://localhost:8080
+    npm test     # checks the map and plays level 1 with a few strategies
+
+## Where things are
+
+| File | What it holds |
+| --- | --- |
+| `levels/level1.js` | Path, tower spots, terrain amounts, seed and the six waves |
+| `src/config.js` | Tower and zombie numbers, starting gold and lives |
+| `src/mapgen.js` | Turns a level into a map and grows its terrain from the seed |
+| `src/game.js` | The rules: waves, movement, shooting, gold. No drawing |
+| `src/render.js` | All the drawing |
+| `src/sound.js` | Synthesised sound effects |
+| `src/main.js` | Buttons, keys and the game loop |
+
+## Changing the level
+
+- Change `seed` for different terrain around the same path and spots.
+- `path` legs must be straight. `spots` must be on free land; the game reports an error if one is not.
+- For a new level, copy `levels/level1.js` and import it in `src/main.js`.
+
+## Keys
+
+`1` `2` `3` choose a tower, `Q` `E` move between spots, `U` upgrade, `X` sell, `N` send the wave, `P` pause, `Esc` deselect.
