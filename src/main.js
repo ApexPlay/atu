@@ -18,7 +18,8 @@ let game, renderer, here = save.at(), difficulty = 'medium', speed = 1, paused =
 const ui = { selected: null, armed: null, hover: null, preview: null };
 
 function newGame() {
-  const { level } = node(here);
+  let { level } = node(here);
+  if (level.prize && save.won()[here]) level = { ...level, prize: 0 }; // a quest's prize is paid once
   game = new Game(level, difficulty, save.upgrades(), save.loadout());
   $('map').setAttribute('aria-label', `Bird's-eye map of ${level.name}. Press Q and E to move between tower spots.`);
   for (const b of $('shop').children) b.hidden = !game.allows(b.dataset.type);
@@ -291,7 +292,7 @@ function handle(e) {
       ['Waves Beaten', `${won ? game.wave : game.wave - 1} of ${game.waves.length}`],
       ['Lives Left', `${game.lives} of ${game.maxLives}`],
       ['Towers Placed', game.placed],
-      ['Crystals Earned', won ? `${game.crystals} (${game.difficulty.winCrystals} for winning)` : game.crystals],
+      ['Crystals Earned', won && game.winCrystals ? `${game.crystals} (${game.winCrystals} for winning)` : game.crystals],
       ['Total Crystals', save.crystals()],
       ['Time', `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`],
     ].map(([name, value]) => {

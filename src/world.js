@@ -7,7 +7,7 @@ import * as save from './save.js';
 
 const $ = id => document.getElementById(id);
 let spot = save.at(); // the node the player stands on, or is walking to
-let tall = false, timer;
+let tall = false, timer, onChoose;
 
 export const shown = () => spot;
 
@@ -35,14 +35,16 @@ function go(id) {
   show(id);
 }
 
+const questText = (n, best) => `${n.quest} ${n.level.waves.length} waves${best ? '' : `, ${n.level.prize} crystals for the first win`}.`;
+
 // Fills the bar under the map. A locked node can be looked at, but not walked to.
 function show(id) {
   const n = node(id), won = save.won(), open = isOpen(n, won), best = won[id];
   for (const b of $('nodes').children) b.setAttribute('aria-pressed', b.dataset.id === id);
-  $('pName').textContent = `${n.challenge ? 'Challenge: ' : ''}${n.level.name}`;
+  $('pName').textContent = `${n.challenge ? 'Challenge: ' : n.quest ? 'Side quest: ' : ''}${n.level.name}`;
   $('pText').textContent = !open
     ? `Locked. Win ${node(n.from).level.name} first.`
-    : `${n.challenge ?? n.text} ${best ? `Best: ${best.stars} of 3 stars, hardest win ${DIFFICULTIES[best.difficulty].name}.` : 'Not yet won.'}`;
+    : `${n.challenge ?? n.text ?? questText(n, best)} ${best ? `Best: ${best.stars} of 3 stars, hardest win ${DIFFICULTIES[best.difficulty].name}.` : 'Not yet won.'}`;
   $('enter').disabled = !open;
 }
 
@@ -51,17 +53,20 @@ function choosing(on) {
   $('world').inert = $('place').inert = on;
   const n = node(spot);
   if (on) {
+    onChoose(n);
     $('chooseTitle').textContent = n.level.name;
-    $('chooseText').textContent = n.challenge ?? 'Choose a difficulty.';
+    $('chooseText').textContent = n.challenge ?? n.quest ?? 'Choose a difficulty.';
     $('levels').querySelector('[data-level=medium]').focus();
   } else focusWorld();
 }
 
-export function buildWorld() {
+// `describe` is told which node the difficulties are about to be shown for.
+export function buildWorld(describe) {
+  onChoose = describe;
   for (const n of NODES) {
     const b = document.createElement('button');
     b.dataset.id = n.id;
-    b.dataset.kind = n.challenge ? 'challenge' : 'main';
+    b.dataset.kind = n.challenge ? 'challenge' : n.quest ? 'quest' : 'main';
     b.innerHTML = '<span></span><b></b><i></i>';
     b.children[1].textContent = n.level.name;
     b.onclick = () => go(n.id);
@@ -81,9 +86,9 @@ export function refreshWorld() {
   for (const [i, b] of [...$('nodes').children].entries()) {
     const n = NODES[i], open = isOpen(n, won), best = won[n.id];
     b.dataset.state = best ? 'won' : open ? 'open' : 'locked';
-    b.children[0].innerHTML = open ? (n.challenge ? '!' : String(i + 1)) : icon('lock');
+    b.children[0].innerHTML = open ? (n.challenge ? '!' : n.quest ? icon('crystal') : String(i + 1)) : icon('lock');
     b.children[2].innerHTML = open ? stars(best?.stars ?? 0) : '';
-    b.setAttribute('aria-label', `${n.level.name}${n.challenge ? ', challenge' : ''}, ${best ? `${best.stars} of 3 stars` : open ? 'open' : 'locked'}`);
+    b.setAttribute('aria-label', `${n.level.name}${n.challenge ? ', challenge' : n.quest ? ', side quest' : ''}, ${best ? `${best.stars} of 3 stars` : open ? 'open' : 'locked'}`);
   }
   layout();
   show(spot);

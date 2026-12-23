@@ -11,6 +11,7 @@ It is made to be served from GitHub Pages at `apexplay.github.io/atu`; all paths
 | File | What it holds |
 | --- | --- |
 | `levels/level1.js` | Path, tower spots, terrain amounts, seed and the 21 waves |
+| `levels/quest1.js` | The same for a side quest, with its own four waves and prize |
 | `src/config.js` | Tower and zombie numbers, starting gold and lives, the four difficulties |
 | `src/mapgen.js` | Turns a level into a map and grows its terrain from the seed |
 | `src/game.js` | The rules: waves, movement, shooting, gold. No drawing |
@@ -37,10 +38,13 @@ in `DIFFICULTIES`. They are saved as each wave ends, win or lose.
 
 ## The level map
 
-`src/campaign.js` lists the nodes: six on the main trail and four challenges that branch off it.
+`src/campaign.js` lists the nodes: ten on the main trail, and four
+challenges and three side quests that branch off it.
 Winning a node, on any difficulty, opens the ones after it. A win earns up to three stars: three for
 keeping 90% of your lives, two for half, one for winning at all. A challenge replays a map under
-`rules` (tower types allowed, lives, zombie speed, no boosts).
+`rules` (tower types allowed, lives, zombie speed, no boosts). A side quest is a four-wave game on a
+small map of its own (`levels/quest1.js` and on) with towers lent from the shop. Its `prize` in
+crystals is paid for the first win only.
 
 ## Towers to buy
 

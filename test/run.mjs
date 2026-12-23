@@ -182,9 +182,19 @@ const store = new Map(); // stands in for the browser's storage
 {
   assert.equal(new Set(NODES.map(n => n.id)).size, NODES.length);
   assert.equal(NODES.filter(n => n.challenge).length, 4);
+  assert.equal(NODES.filter(n => n.quest).length, 3);
+  const main = NODES.filter(n => !n.challenge && !n.quest);
+  assert.deepEqual(main, NODES.slice(0, 10), 'the main trail comes first, so its numbers are right');
+  main.forEach((n, i) => assert.equal(n.from, main[i - 1]?.id, `${n.id} follows on`));
   for (const n of NODES) {
     if (n.from) assert.ok(node(n.from), `${n.id} hangs off a real node`);
     const g = new Game(n.level, 'medium');
+    if (n.quest) {
+      assert.ok(!g.map.spots.some(s => s.site !== 'ground'), `${n.id} has only tower spots`);
+      assert.ok(n.level.rules.only.every(t => TOWERS[t].price && g.allows(t)), `${n.id} lends towers from the shop`);
+      for (const id of Object.keys(DIFFICULTIES)) assert.equal(new Game(n.level, id).waves.length, 4);
+      continue;
+    }
     assert.equal(g.map.spots.filter(s => s.site === 'gold').length, 4, `${n.id} has its gold`);
     assert.equal(g.map.spots.filter(s => s.site === 'ground').length, 12);
   }
@@ -206,6 +216,13 @@ const store = new Map(); // stands in for the browser's storage
   const shut = new Game(node('lockdown').level); shut.startWave(); shut.update(0.1);
   assert.equal(shut.useBoost('crate'), false);
   assert.equal(shut.locked.size, 9); // 8 ground slots and a roof space
+
+  // a quest pays its prize instead of the difficulty's winning bonus, and nothing extra when replayed
+  for (const [level, paid] of [[node('crows').level, 15], [{ ...node('crows').level, prize: 0 }, 0]]) {
+    const g = new Game(level, 'nightmare');
+    g.wave = 4; g.phase = 'wave'; g.endWave();
+    assert.deepEqual([g.phase, g.crystals], ['won', 5 + paid]);
+  }
 
   const save = await import('../src/save.js');
   assert.deepEqual([save.won(), save.at()], [{}, 'farm']);

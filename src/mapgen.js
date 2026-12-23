@@ -147,7 +147,7 @@ export function generateMap(level) {
   const end = centre(path[path.length - 1]);
   const places = [
     ...spots.map(s => ({ ...centre(s), site: 'ground', locked: (level.locked ?? []).some(l => l[0] === s[0] && l[1] === s[1]) })),
-    ...ROOF.map(([x, y], i) => ({ x: end.x + x, y: end.y + y, site: 'roof', locked: i === 1 })),
+    ...(level.roof === false ? [] : ROOF).map(([x, y], i) => ({ x: end.x + x, y: end.y + y, site: 'roof', locked: i === 1 })),
     ...digs.map(d => ({ ...centre(d), site: 'gold' })),
   ];
   return {
