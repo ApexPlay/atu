@@ -36,6 +36,7 @@ const SOUNDS = {
   unlock: () => [523, 659, 988].forEach((f, i) => tone(f, f, 0.3, 0.09, 'triangle', i * 0.08)),
   boost: () => tone(240, 720, 0.25, 0.1),
   bomb: () => tone(110, 30, 0.45, 0.24),
+  feed: () => tone(90, 200, 0.14, 0.05, 'sawtooth'),
   summon: () => tone(60, 140, 0.5, 0.14, 'sawtooth'),
   clear: () => [392, 523].forEach((f, i) => tone(f, f, 0.2, 0.1, 'triangle', i * 0.12)),
   won: () => [392, 523, 659, 784].forEach((f, i) => tone(f, f, 0.35, 0.12, 'triangle', i * 0.15)),

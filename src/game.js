@@ -1,6 +1,6 @@
 // The rules of the game. No drawing and no page access, so tests can run it in Node.
-import { DIFFICULTIES, TOWERS, ENEMIES, START_GOLD, SELL_RATE, BREAK_SECONDS, SLOT_COST, DEFAULT_LOADOUT, EARLY_GOLD_PER_SECOND, TILE } from './config.js';
-import { generateMap } from './mapgen.js';
+import { DIFFICULTIES, TOWERS, ENEMIES, MODIFIERS, MODIFIED_FROM, MODIFIED_BOUNTY, START_GOLD, SELL_RATE, BREAK_SECONDS, SLOT_COST, DEFAULT_LOADOUT, EARLY_GOLD_PER_SECOND, TILE } from './config.js';
+import { generateMap, rng } from './mapgen.js';
 import { BOOSTS, bonuses } from './progress.js';
 
 // The tower numbers for one game, with the player's permanent upgrades worked in.
@@ -54,9 +54,32 @@ export function pickWaves(waves, count) {
   return list;
 }
 
+// Which modifiers a difficulty uses: each one brings those of the easier ones along.
+export function modifiersOn(difficulty) {
+  const ids = Object.keys(DIFFICULTIES), rank = ids.indexOf(difficulty);
+  return Object.keys(MODIFIERS).filter(m => ids.indexOf(MODIFIERS[m].from) <= rank);
+}
+
+// Picks the modified zombies of one wave: the modifiers for each zombie, in the order of the groups.
+// Bosses never carry any.
+function rollModifiers(wave, number, difficulty, random) {
+  const { modified, double } = DIFFICULTIES[difficulty], kinds = modifiersOn(difficulty);
+  const types = wave.groups.flatMap(g => Array(g.count).fill(g.type));
+  const mods = types.map(() => []);
+  const open = types.flatMap((t, i) => (t === 'boss' ? [] : [i]));
+  const pick = list => list.splice(Math.floor(random() * list.length), 1)[0];
+  for (let n = number < MODIFIED_FROM ? 0 : Math.floor(open.length * modified / 100); n > 0; n--) {
+    const left = [...kinds], mine = mods[pick(open)];
+    mine.push(pick(left));
+    if (random() < double) mine.push(pick(left));
+  }
+  return mods;
+}
+
 export class Game {
   // `upgrades` lists the ids of the permanent upgrades the player owns, `loadout` the towers equipped.
-  constructor(level, difficulty = 'medium', upgrades = [], loadout = DEFAULT_LOADOUT) {
+  // `seed` decides which zombies are modified.
+  constructor(level, difficulty = 'medium', upgrades = [], loadout = DEFAULT_LOADOUT, seed = level.seed) {
     this.loadout = loadout;
     this.bonus = bonuses(upgrades);
     this.levels = towerLevels(this.bonus);
@@ -67,6 +90,8 @@ export class Game {
     this.rules = level.rules ?? {};
     this.map = generateMap(level);
     this.waves = pickWaves(level.waves, this.difficulty.waves).map(w => enlarge(w, this.difficulty.extra));
+    const random = rng(seed);
+    this.modifiers = this.waves.map((w, i) => rollModifiers(w, i + 1, difficulty, random)); // per wave, per zombie
     this.gold = START_GOLD + this.bonus.gold;
     const extra = this.difficulty.strict ? 0 : this.bonus.lives;
     this.maxLives = this.lives = this.rules.lives ?? this.difficulty.lives + extra; // a challenge's count is fixed
@@ -85,6 +110,7 @@ export class Game {
     this.locked = new Set(this.map.spots.filter(s => s.locked).map(s => s.id)); // slots still to be bought
     this.towers = new Map(); // spot id -> tower
     this.shells = [];
+    this.births = []; // zombies about to burst out of a dead one
     this.queue = []; // zombies still to come out of the crypt
     this.events = []; // drained by the renderer and the sounds
     this.nextId = 1;
@@ -107,9 +133,10 @@ export class Game {
   startWave() {
     if (!this.canStartWave) return false;
     this.earn(this.earlyBonus);
-    const wave = this.waves[this.wave++];
+    const mods = this.modifiers[this.wave], wave = this.waves[this.wave++];
     this.queue = wave.groups
       .flatMap(g => Array.from({ length: g.count }, (_, i) => ({ type: g.type, hp: (wave.toughness ?? 1) * this.difficulty.health * this.health, at: this.time + (g.delay || 0) + i * g.gap })))
+      .map((z, i) => ({ ...z, mods: mods[i] }))
       .sort((a, b) => a.at - b.at);
     this.half = Math.floor(this.queue.length / 2); // the mines pay once this many are left to come
     this.phase = 'wave';
@@ -193,7 +220,7 @@ export class Game {
     if (id === 'strike') {
       for (const e of this.enemies) {
         this.emit('bomb', { x: e.x, y: e.y, r: e.radius * 2.4 });
-        this.hit(e, e.maxHp * (e.type === 'boss' ? b.bossShare : b.share));
+        this.hit(e, e.maxHp * (e.type === 'boss' ? b.bossShare : b.share), true);
       }
     }
     return true;
@@ -201,18 +228,26 @@ export class Game {
 
   // How fast a zombie is moving right now.
   pace(e) {
-    if (e.stun > 0) return e.type === 'boss' ? e.speed * e.slow * 0.5 : 0;
+    const own = e.speed * e.slow * (1 + (e.rage ?? 0));
+    if (e.stun > 0) return e.type === 'boss' ? own * 0.5 : 0;
     const ice = this.frozen <= 0 ? 1 : e.type === 'boss' ? BOOSTS.freeze.bossPace : 0;
-    return e.speed * e.slow * ice;
+    return own * ice;
   }
 
-  spawn(type, d = 0, toughness = 1) {
-    const hp = ENEMIES[type].hp * toughness;
+  // How strong one effect of a modifier is in this game.
+  modifier(id, effect) { return MODIFIERS[id][effect] * this.difficulty.power; }
+
+  spawn(type, d = 0, toughness = 1, mods = []) {
+    const hp = ENEMIES[type].hp * toughness * (mods.includes('thick') ? 1 + this.modifier('thick', 'health') : 1);
     const e = { id: this.nextId++, type, ...ENEMIES[type], hp, maxHp: hp, toughness, speed: ENEMIES[type].speed * this.difficulty.speed * this.bonus.zombieSpeedRate * (this.rules.speed ?? 1), d, slow: 1, slowLeft: 0, stun: 0, hurt: 0 };
+    e.mods = mods;
+    e.rage = 0; // how much faster blood has made it
+    e.bounty = Math.round(e.bounty * (1 + MODIFIED_BOUNTY * mods.length));
+    if (mods.includes('relentless')) e.slowResist = Math.max(0, 1 - this.modifier('relentless', 'resist'));
     e.summonIn = e.summon?.every;
     Object.assign(e, this.map.route.at(d));
     this.enemies.push(e);
-    this.emit('spawn', { enemy: type });
+    this.emit('spawn', { enemy: type, mods });
   }
 
   update(dt) {
@@ -226,7 +261,7 @@ export class Game {
     }
     while (this.queue.length && this.queue[0].at <= this.time) {
       const z = this.queue.shift();
-      this.spawn(z.type, 0, z.hp);
+      this.spawn(z.type, 0, z.hp, z.mods);
     }
     if (this.phase === 'wave' && this.half !== null && this.queue.length <= this.half) {
       this.half = null;
@@ -237,6 +272,7 @@ export class Game {
     for (const t of this.towers.values()) this.runTower(t, dt);
     this.moveShells(dt);
     this.enemies = this.enemies.filter(e => !e.gone);
+    for (const b of this.births.splice(0)) this.spawn('walker', b.d, b.toughness);
     if (this.phase === 'wave' && !this.queue.length && !this.enemies.length) this.endWave();
   }
 
@@ -244,6 +280,7 @@ export class Game {
     for (const e of [...this.enemies]) {
       e.hurt = Math.max(0, e.hurt - dt);
       if ((e.slowLeft -= dt) <= 0) e.slow = 1;
+      if (e.mods?.includes('mending')) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * this.modifier('mending', 'regen') * dt);
       e.d += this.pace(e) * dt;
       e.stun = Math.max(0, e.stun - dt);
       Object.assign(e, this.map.route.at(e.d));
@@ -339,7 +376,7 @@ export class Game {
       this.emit('toll', { x: t.x, y: t.y, r: s.range });
       for (const e of this.enemies) {
         if (e.gone || Math.hypot(e.x - t.x, e.y - t.y) > s.range + e.radius) continue;
-        e.stun = Math.max(e.stun, s.stun);
+        e.stun = Math.max(e.stun, s.stun * (e.type === 'boss' ? 1 : e.slowResist ?? 1)); // a boss half stops instead, see pace
         this.hit(e, s.damage);
       }
     } else if (t.type === 'tesla') {
@@ -381,15 +418,33 @@ export class Game {
     this.shells = this.shells.filter(s => s.t < 1);
   }
 
-  hit(e, damage) {
+  // Whether a protective zombie, other than itself, stands close enough to shield this one.
+  guarded(e) {
+    return this.enemies.some(o => o !== e && !o.gone && o.mods?.includes('protective') && Math.hypot(o.x - e.x, o.y - e.y) <= MODIFIERS.protective.reach);
+  }
+
+  // `piercing` damage ignores shields.
+  hit(e, damage, piercing = false) {
     if (e.gone) return;
-    e.hp -= damage;
+    e.hp -= !piercing && this.guarded(e) ? damage * (1 - this.modifier('protective', 'guard')) : damage;
     e.hurt = 0.1;
     if (e.hp > 0) return;
     e.gone = true;
     this.earn(e.bounty);
     this.kills++;
     this.emit('kill', { x: e.x, y: e.y, enemy: e.type, bounty: e.bounty, radius: e.radius });
+    if (e.mods?.includes('brood')) {
+      const { young, share } = MODIFIERS.brood, count = Math.round(young * this.difficulty.power);
+      for (let i = 0; i < count; i++) this.births.push({ d: Math.max(0, e.d - 12 * i), toughness: e.toughness * share });
+    }
+    const { reach, most } = MODIFIERS.bloodthirsty;
+    for (const o of this.enemies) {
+      if (o.gone || !o.mods?.includes('bloodthirsty') || Math.hypot(o.x - e.x, o.y - e.y) > reach) continue;
+      const haste = this.modifier('bloodthirsty', 'haste');
+      o.rage = Math.min(o.rage + haste, haste * most);
+      o.hp = Math.min(o.maxHp, o.hp + o.maxHp * this.modifier('bloodthirsty', 'heal'));
+      this.emit('feed', { x: o.x, y: o.y, r: o.radius });
+    }
   }
 
   // Mines pay halfway through a wave and at its end; farms only at the end.

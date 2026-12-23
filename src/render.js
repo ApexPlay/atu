@@ -1,5 +1,5 @@
 // Draws the game from straight above. Still scenery is painted once per size; the rest every frame.
-import { TILE as T } from './config.js';
+import { TILE as T, MODIFIERS } from './config.js';
 import { rng, TREE, WATER, ROCK, GRAVE, FLAT, PATH } from './mapgen.js';
 
 const TAU = Math.PI * 2;
@@ -7,6 +7,7 @@ const disc = (c, x, y, r, fill) => { c.fillStyle = fill; c.beginPath(); c.arc(x,
 const oval = (c, x, y, rx, ry, fill, a = 0) => { c.fillStyle = fill; c.beginPath(); c.ellipse(x, y, rx, ry, a, 0, TAU); c.fill(); };
 const box = (c, x, y, w, h, fill, r = 0) => { c.fillStyle = fill; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
 const SHADOW = 'rgba(26,22,20,.32)';
+const MARKS = Object.fromEntries(Object.entries(MODIFIERS).map(([id, m]) => [id, new Path2D(m.mark)]));
 
 export class Renderer {
   constructor(canvas, map) {
@@ -72,6 +73,7 @@ export class Renderer {
     if (e.type === 'tar') add({ kind: 'tar', life: 1.6, x: e.x, y: e.y, r: e.r });
     if (['build', 'sell', 'unlock'].includes(e.type)) add({ kind: 'dust', life: 0.45, x: e.x, y: e.y });
     if (e.type === 'summon') add({ kind: 'ring', life: 0.7, x: e.x, y: e.y });
+    if (e.type === 'feed') add({ kind: 'feed', life: 0.4, x: e.x, y: e.y, r: e.r });
     if (e.type === 'leak') add({ kind: 'text', life: 1.2, x: e.x, y: e.y - 18, text: `−${e.lives}`, color: '#ff8d7a' });
     if (e.type === 'payout') add({ kind: 'text', life: 1.4, x: e.x, y: e.y - 16, text: `+${e.amount}`, color: '#ffe08a' });
     if (e.type === 'kill') {
@@ -104,6 +106,8 @@ export class Renderer {
 
     this.drawCryptGlow(c, game);
     this.drawSpots(c, game, ui);
+    this.drawShields(c, game);
+    for (const e of game.enemies) if (e.mods?.length) drawModifierRing(c, e, this.clock);
     for (const e of [...game.enemies].sort((a, b) => a.radius - b.radius)) drawZombie(c, e, game.frozen > 0 ? 0 : this.clock);
     if (game.frozen > 0) this.drawIce(c, game);
     if (game.overdrive > 0) this.drawOverdrive(c, game);
@@ -118,6 +122,19 @@ export class Renderer {
         k.fillStyle = e.slow < 1 ? '#8f7fb0' : '#d8412f';
         k.fillRect(-w / 2, y, w * Math.max(0, e.hp / e.maxHp), 3);
       });
+    }
+    for (const e of game.enemies) if (e.mods?.length) this.upright(e.x, e.y, k => drawBadges(k, e));
+  }
+
+  // The ground a protective zombie shields.
+  drawShields(c, game) {
+    const { reach, color } = MODIFIERS.protective;
+    for (const e of game.enemies) if (e.mods?.includes('protective')) {
+      c.globalAlpha = 0.1; disc(c, e.x, e.y, reach, color);
+      c.globalAlpha = 0.55; c.strokeStyle = color; c.lineWidth = 1.5;
+      c.setLineDash([7, 5]); c.lineDashOffset = -this.clock * 8;
+      c.beginPath(); c.arc(e.x, e.y, reach, 0, TAU); c.stroke();
+      c.setLineDash([]); c.globalAlpha = 1;
     }
   }
 
@@ -226,6 +243,9 @@ export class Renderer {
       } else if (f.kind === 'toll') {
         c.globalAlpha = q; c.strokeStyle = '#ffe08a'; c.lineWidth = 5 * q + 1;
         c.beginPath(); c.arc(f.x, f.y, 18 + (f.r - 18) * p, 0, TAU); c.stroke();
+      } else if (f.kind === 'feed') {
+        c.globalAlpha = q; c.strokeStyle = MODIFIERS.bloodthirsty.color; c.lineWidth = 3;
+        c.beginPath(); c.arc(f.x, f.y, f.r * (2.4 - p * 1.4), 0, TAU); c.stroke(); // drawn in towards it
       } else if (f.kind === 'zap') {
         const r = rng((f.t * 997 + f.points[0].x) | 0);
         for (const [width, color] of [[6, 'rgba(120,200,255,.45)'], [2, '#eefaff']]) {
@@ -501,6 +521,28 @@ function drawZombie(c, e, clock) {
   if (e.type === 'boss') { disc(c, 1, 0, 8, '#1b171e'); disc(c, 0.6, -0.6, 7, '#352e3a'); disc(c, 0.6, 0, 4.6, '#b3202a'); disc(c, 0.3, -0.5, 4, '#2a242e'); }
   if (e.type === 'brute') { disc(c, 0, 2, 1.8, '#c9584a'); disc(c, -1, -9, 3.4, col(k.dark)); }
   c.restore();
+}
+
+// A glowing ring under a modified zombie, shared between its modifiers' colours.
+function drawModifierRing(c, e, clock) {
+  const share = TAU / e.mods.length, r = e.radius * 1.35 + Math.sin(clock * 4 + e.id) * 0.8;
+  e.mods.forEach((id, i) => {
+    const pie = radius => { c.beginPath(); c.arc(e.x, e.y, radius, i * share, (i + 1) * share); };
+    c.globalAlpha = 0.35; c.fillStyle = MODIFIERS[id].color; pie(r); c.fill();
+    c.globalAlpha = 0.95; c.strokeStyle = MODIFIERS[id].color; c.lineWidth = 2.2; pie(r); c.stroke();
+  });
+  c.globalAlpha = 1;
+}
+
+// One badge for each modifier, above the health bar.
+function drawBadges(c, e) {
+  e.mods.forEach((id, i) => {
+    c.save();
+    c.translate((i - (e.mods.length - 1) / 2) * 18, -e.radius - 21);
+    disc(c, 0, 0, 8.5, '#1d1518');
+    c.fillStyle = MODIFIERS[id].color; c.scale(0.95, 0.95); c.fill(MARKS[id]);
+    c.restore();
+  });
 }
 
 // Boards, a chain and a padlock over a slot that has not been bought.

@@ -1,8 +1,8 @@
 // Run with `npm test`. Checks the map and plays level 1 with a few simple strategies.
 import assert from 'node:assert/strict';
-import { Game, enlarge, pickWaves } from '../src/game.js';
+import { Game, enlarge, pickWaves, modifiersOn } from '../src/game.js';
 import { generateMap, PATH, SPOT, FLAT } from '../src/mapgen.js';
-import { TOWERS, DIFFICULTIES } from '../src/config.js';
+import { TOWERS, DIFFICULTIES, MODIFIERS } from '../src/config.js';
 import { UPGRADES, BOOSTS } from '../src/progress.js';
 import { NODES, node, stars, isOpen, better, walk } from '../src/campaign.js';
 import level from '../levels/level1.js';
@@ -22,8 +22,8 @@ assert.equal(pickWaves(level.waves, 19).at(-1), level.waves[20]);
 
 // A plan is a shopping list: [spot, type] builds (buying the slot first if it is locked), [spot] upgrades.
 // The bot buys in order as gold allows.
-function play(plan, difficulty, upgrades) {
-  const g = new Game(level, difficulty, upgrades), todo = [...plan];
+function play(plan, difficulty, upgrades, seed) {
+  const g = new Game(level, difficulty, upgrades, undefined, seed), todo = [...plan];
   for (let i = 0; i < 30 * 60 * 40 && !g.over; i++) {
     if (i % 15 === 0) {
       for (let tries = 0; todo.length && tries < 40; tries++) {
@@ -51,7 +51,7 @@ const GOOD = [
 // With 5 lives or 1 there is no room for leaks, so these open differently. Found by searching.
 const PLANS = {
   hardcore: [[9,'gunner'],[9],[0],[7],[0,'tar'],[6],[11],[9],[1,'mortar'],[0],[2],[12,'drone'],[13],[12],[7],[1],[6],[2],[11,'mortar'],[12],[6,'tar'],[3,'gunner'],[3],[10,'gunner'],[8,'tar'],[1],[5],[2,'gunner'],[13],[11],[7,'gunner'],[5,'gunner'],[8],[4],[13,'drone'],[3],[5],[4],[8],[10],[4,'gunner'],[10]],
-  nightmare: [[13],[11],[1,'gunner'],[9,'gunner'],[1],[7],[10],[2,'gunner'],[9],[3,'mortar'],[10,'tar'],[9],[11],[0,'tar'],[1],[0],[0],[12,'drone'],[12],[8,'tar'],[8],[11,'gunner'],[12],[8],[3],[13,'drone'],[2],[10],[4],[6,'mortar'],[7,'mortar'],[5,'gunner'],[7],[6],[2],[4],[5],[13],[6],[4,'gunner'],[5],[3]],
+  nightmare: [[9,'gunner'],[11],[7],[9],[1,'gunner'],[1],[13],[10],[2,'gunner'],[3,'mortar'],[0,'tar'],[9],[10,'tar'],[11],[1],[0],[0],[11,'mortar'],[12,'drone'],[12],[10],[4],[8,'tar'],[8],[3],[5],[8],[6],[12],[2],[7,'mortar'],[7],[13,'drone'],[5,'mortar'],[2],[4],[13],[4,'mortar'],[6],[6,'mortar'],[5],[3]],
 };
 const results = {};
 for (const id of Object.keys(DIFFICULTIES)) {
@@ -82,6 +82,73 @@ for (const [id, d] of Object.entries(DIFFICULTIES)) {
   assert.equal(g.enemies[0].speed, 44 * d.speed);
 }
 assert.equal(count(enlarge({ groups: [{ type: 'walker', count: 8 }] }, 10)), 8, 'rounds down');
+
+// Modified zombies
+{
+  const ids = Object.keys(DIFFICULTIES);
+  assert.deepEqual(ids.map(d => modifiersOn(d).length), [2, 3, 4, 5, 6], 'harder difficulties add kinds');
+  for (const key of ['modified', 'power', 'double']) {
+    const v = Object.values(DIFFICULTIES).map(d => d[key]);
+    assert.deepEqual(v, [...v].sort((a, b) => a - b), `${key} never falls as it gets harder`);
+  }
+  for (const id of ids) {
+    const g = new Game(level, id), again = new Game(level, id);
+    assert.deepEqual(g.modifiers, again.modifiers, 'same seed, same modifiers');
+    assert.notDeepEqual(g.modifiers, new Game(level, id, [], undefined, 99).modifiers);
+    g.waves.forEach((w, i) => {
+      const types = w.groups.flatMap(x => Array(x.count).fill(x.type)), mods = g.modifiers[i];
+      const open = types.filter(t => t !== 'boss').length;
+      assert.equal(mods.length, types.length);
+      assert.equal(mods.filter(m => m.length).length, i < 2 ? 0 : Math.floor(open * DIFFICULTIES[id].modified / 100));
+      assert.ok(mods.every((m, k) => types[k] !== 'boss' || !m.length), 'bosses carry none');
+      assert.ok(mods.every(m => new Set(m).size === m.length && m.every(x => modifiersOn(id).includes(x))));
+    });
+  }
+  assert.ok(new Game(level, 'nightmare').modifiers.flat().some(m => m.length === 2));
+  assert.ok([1, 2, 3].every(seed => play(PLANS.nightmare, 'nightmare', [], seed).phase === 'won'), 'Nightmare can be won whatever is rolled');
+
+  // Hard has a power of 1, so these are the numbers in MODIFIERS.
+  const at = (...list) => {
+    const g = new Game(level, 'hard');
+    for (const [mods, d] of list) g.spawn('brute', d, 1, mods);
+    return [g, ...g.enemies];
+  };
+  const near = (x, y) => assert.ok(Math.abs(x - y) < 1e-6, `${x} is ${y}`);
+  const full = 210;
+  near(at([['thick'], 0])[1].maxHp, full * 1.5);
+  assert.equal(at([['thick', 'mending'], 0])[1].bounty, 44, 'half as much gold again for each');
+
+  let [g, a, b, c] = at([['protective'], 200], [[], 220], [[], 400]);
+  for (const e of [a, b, c]) g.hit(e, 100);
+  near(a.maxHp - a.hp, 100); // does not shield itself
+  near(b.maxHp - b.hp, 75);
+  near(c.maxHp - c.hp, 100); // too far away
+  g.hit(a, 1e6); g.hit(b, 10);
+  near(b.maxHp - b.hp, 85); // the shield goes with it
+
+  [g, a, b, c] = at([['bloodthirsty'], 200], [[], 220], [[], 400]);
+  g.hit(a, 100);
+  const calm = g.pace(a);
+  g.hit(c, 1e6);
+  near(g.pace(a), calm);
+  g.hit(b, 1e6);
+  near(g.pace(a), calm * 1.12);
+  near(a.hp, full - 100 + full * 0.15);
+  for (let i = 0; i < 9; i++) { g.spawn('walker', 200); g.hit(g.enemies.at(-1), 1e6); }
+  near(g.pace(a), calm * 1.6); // it stops speeding up
+  assert.equal(a.hp, a.maxHp);
+
+  [g, a] = at([['mending'], 100]);
+  g.phase = 'wave'; g.hit(a, 100); g.update(0.5);
+  near(a.hp, full - 100 + full * 0.015);
+
+  near(at([['relentless'], 100])[1].slowResist, 0.4);
+  g = new Game(level, 'nightmare');
+  g.phase = 'wave'; g.spawn('brute', 200, 1, ['brood']); g.hit(g.enemies[0], 1e6); g.update(1 / 60);
+  assert.deepEqual(g.enemies.map(e => [e.type, e.mods.length]), Array(3).fill(['walker', 0]));
+  assert.equal(g.phase, 'wave', 'the wave is not over until the young are dead');
+  near(g.enemies[0].maxHp, 42 * 0.4);
+}
 // Crystals
 {
   const best = Object.values(DIFFICULTIES).map(d => d.waves * d.crystals + d.winCrystals);

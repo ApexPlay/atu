@@ -14,14 +14,16 @@ export const EARLY_GOLD_PER_SECOND = 1; // reward for sending the next wave earl
 // Medium is the middle: Easy sits as far below it as Nightmare sits above.
 // `waves` is how many of the level's waves are played. `cost` multiplies the price of placing a tower (upgrades keep their price), `health` multiplies
 // zombie health, `speed` multiplies how fast zombies walk, and `extra` is the percentage of additional zombies in each wave, rounded down.
+// `modified` is the percentage of zombies that carry a modifier (see MODIFIERS), rounded down per wave. `power` multiplies what
+// modifiers do, and `double` is the chance that a modified zombie carries two.
 // `crystals` is earned for each wave beaten, and `winCrystals` once more for beating the last one.
 export const DIFFICULTIES = {
-  easy: { name: 'Easy', waves: 6, lives: 30, cost: 0.7, health: 0.75, speed: 0.9, extra: -20, crystals: 1, winCrystals: 5 },
-  medium: { name: 'Medium', waves: 11, lives: 15, cost: 1, health: 1, speed: 1, extra: 0, crystals: 2, winCrystals: 15 },
-  hard: { name: 'Hard', waves: 16, lives: 10, cost: 1.1, health: 1.08, speed: 1.04, extra: 10, crystals: 3, winCrystals: 35 },
-  hardcore: { name: 'Hardcore', waves: 19, lives: 5, cost: 1.2, health: 1.16, speed: 1.07, extra: 15, crystals: 4, winCrystals: 55 },
+  easy: { name: 'Easy', waves: 6, lives: 30, cost: 0.7, health: 0.75, speed: 0.9, extra: -20, modified: 5, power: 0.5, double: 0, crystals: 1, winCrystals: 5 },
+  medium: { name: 'Medium', waves: 11, lives: 15, cost: 1, health: 1, speed: 1, extra: 0, modified: 10, power: 0.75, double: 0, crystals: 2, winCrystals: 15 },
+  hard: { name: 'Hard', waves: 16, lives: 10, cost: 1.1, health: 1.08, speed: 1.04, extra: 10, modified: 15, power: 1, double: 0, crystals: 3, winCrystals: 35 },
+  hardcore: { name: 'Hardcore', waves: 19, lives: 5, cost: 1.2, health: 1.16, speed: 1.07, extra: 15, modified: 20, power: 1.15, double: 0.1, crystals: 4, winCrystals: 55 },
   // `strict` means upgrades cannot add lives.
-  nightmare: { name: 'Nightmare', waves: 21, lives: 1, strict: true, cost: 1.3, health: 1.2, speed: 1.1, extra: 20, crystals: 5, winCrystals: 80 },
+  nightmare: { name: 'Nightmare', waves: 21, lives: 1, strict: true, cost: 1.3, health: 1.2, speed: 1.1, extra: 20, modified: 25, power: 1.3, double: 0.2, crystals: 5, winCrystals: 80 },
 };
 
 // `site` is where a tower fits: 'ground' (the paved spots), 'roof' or 'gold' (the gold patches).
@@ -178,3 +180,41 @@ export const ENEMIES = {
     summon: { type: 'walker', count: 3, every: 7 },
   },
 };
+
+// Some zombies carry one or two of these. The numbers are for Hard; a difficulty's `power` multiplies them.
+// `from` is the easiest difficulty a modifier turns up on, so harder ones add nastier kinds.
+// `mark` is the badge over the zombie's head, as an SVG path about 12 units across.
+export const MODIFIERS = {
+  thick: {
+    name: 'Thick-skinned', text: 'Has extra health', from: 'easy', color: '#c3b8a5',
+    health: 0.5,
+    mark: 'M-3-5H3L5.6 0 3 5H-3L-5.6 0Z',
+  },
+  bloodthirsty: {
+    name: 'Bloodthirsty', text: 'Heals and speeds up when zombies die near it', from: 'easy', color: '#ff5a48',
+    reach: 90, heal: 0.15, haste: 0.12, most: 5, // `most` is how many deaths can speed it up
+    mark: 'M0-6C3-2 4.4 0 4.4 2A4.4 4.4 0 0 1-4.4 2C-4.4 0-3-2 0-6Z',
+  },
+  protective: {
+    name: 'Protective', text: 'Shields the zombies around it', from: 'medium', color: '#6db8ff',
+    reach: 70, guard: 0.25, // the share of damage it takes off; two shields do not add up
+    mark: 'M0-6 5-4V0C5 3 2.6 5 0 6-2.6 5-5 3-5 0V-4Z',
+  },
+  mending: {
+    name: 'Mending', text: 'Heals all the time', from: 'hard', color: '#7fdc6a',
+    regen: 0.03, // of its full health, each second
+    mark: 'M-1.8-5.4H1.8V-1.8H5.4V1.8H1.8V5.4H-1.8V1.8H-5.4V-1.8H-1.8Z',
+  },
+  relentless: {
+    name: 'Relentless', text: 'Shrugs off most slows and stuns', from: 'hardcore', color: '#ffa53d',
+    resist: 0.6,
+    mark: 'M-6-5H-3L0 0-3 5H-6L-3 0ZM0-5H3L6 0 3 5H0L3 0Z',
+  },
+  brood: {
+    name: 'Brood', text: 'Bursts into small walkers when it dies', from: 'nightmare', color: '#d58cff',
+    young: 2, share: 0.4, // how many, and their health next to an ordinary walker's
+    mark: 'M-6 2.6a2.8 2.8 0 1 0 5.6 0a2.8 2.8 0 1 0-5.6 0ZM.4 2.6a2.8 2.8 0 1 0 5.6 0a2.8 2.8 0 1 0-5.6 0ZM-2.8-2.8a2.8 2.8 0 1 0 5.6 0a2.8 2.8 0 1 0-5.6 0Z',
+  },
+};
+export const MODIFIED_FROM = 3; // the first wave with modified zombies
+export const MODIFIED_BOUNTY = 0.5; // extra gold for killing one, for each modifier it carries

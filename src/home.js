@@ -103,7 +103,7 @@ function buildDifficulties(onPlay) {
       percent(d.health, 'more zombie health', 'less zombie health'),
       percent(d.speed, 'faster zombies', 'slower zombies'),
       d.extra ? `${Math.abs(d.extra)}% ${d.extra > 0 ? 'more' : 'fewer'} zombies` : null,
-    ].filter(Boolean).join(', ') + (id === 'medium' ? ', standard prices and zombies' : '');
+    ].filter(Boolean).join(', ') + (id === 'medium' ? ', standard prices and zombies' : '') + `, ${d.modified}% of zombies modified`;
     const b = element('button', { onclick: () => onPlay(shown(), id) },
       element('b', { textContent: d.name }), element('small', { textContent: note }), element('small', { className: 'reward' }));
     b.dataset.level = id;
