@@ -19,7 +19,7 @@ const ui = { selected: null, armed: null, hover: null, preview: null };
 
 function newGame() {
   const { level } = node(here);
-  game = new Game(level, difficulty, save.upgrades(), save.loadout(), Math.random() * 2 ** 32); // new modifiers every game
+  game = new Game(level, difficulty, save.upgrades(), save.loadout());
   $('map').setAttribute('aria-label', `Bird's-eye map of ${level.name}. Press Q and E to move between tower spots.`);
   for (const b of $('shop').children) b.hidden = !game.allows(b.dataset.type);
   const shown = [...$('shop').children].filter(b => !b.hidden);
@@ -28,6 +28,7 @@ function newGame() {
   renderer = new Renderer($('map'), game.map);
   Object.assign(ui, { selected: null, armed: null, hover: null, preview: null });
   paused = false;
+  game.rollModifiers(Math.random() * 2 ** 32); // different ones every game
   $('end').hidden = true;
   $('banner').classList.remove('show');
   fit();

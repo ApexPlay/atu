@@ -62,8 +62,7 @@ export function modifiersOn(difficulty) {
 
 // Picks the modified zombies of one wave: the modifiers for each zombie, in the order of the groups.
 // Bosses never carry any.
-function rollModifiers(wave, number, difficulty, random) {
-  const { modified, double } = DIFFICULTIES[difficulty], kinds = modifiersOn(difficulty);
+function modifyWave(wave, number, { modified, double }, kinds, random) {
   const types = wave.groups.flatMap(g => Array(g.count).fill(g.type));
   const mods = types.map(() => []);
   const open = types.flatMap((t, i) => (t === 'boss' ? [] : [i]));
@@ -90,8 +89,7 @@ export class Game {
     this.rules = level.rules ?? {};
     this.map = generateMap(level);
     this.waves = pickWaves(level.waves, this.difficulty.waves).map(w => enlarge(w, this.difficulty.extra));
-    const random = rng(seed);
-    this.modifiers = this.waves.map((w, i) => rollModifiers(w, i + 1, difficulty, random)); // per wave, per zombie
+    this.rollModifiers(seed);
     this.gold = START_GOLD + this.bonus.gold;
     const extra = this.difficulty.strict ? 0 : this.bonus.lives;
     this.maxLives = this.lives = this.rules.lives ?? this.difficulty.lives + extra; // a challenge's count is fixed
@@ -122,6 +120,12 @@ export class Game {
   get earlyBonus() { return this.phase === 'break' ? Math.floor(this.breakLeft * EARLY_GOLD_PER_SECOND) : 0; }
   get haste() { return this.overdrive > 0 ? BOOSTS.overdrive.rate : 1; }
   get boss() { return this.enemies.find(e => e.type === 'boss'); }
+
+  // Decides which zombies are modified: a list for each wave, with each zombie's modifiers.
+  rollModifiers(seed) {
+    const random = rng(seed), kinds = modifiersOn(Object.keys(DIFFICULTIES).find(id => DIFFICULTIES[id] === this.difficulty));
+    this.modifiers = this.waves.map((w, i) => modifyWave(w, i + 1, this.difficulty, kinds, random));
+  }
 
   emit(type, data) { this.events.push({ type, ...data }); }
 
