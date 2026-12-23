@@ -10,7 +10,7 @@ It is made to be served from GitHub Pages at `apexplay.github.io/atu`; all paths
 
 | File | What it holds |
 | --- | --- |
-| `levels/level1.js` | Path, tower spots, terrain amounts, seed and the six waves |
+| `levels/level1.js` | Path, tower spots, terrain amounts, seed and the 21 waves |
 | `src/config.js` | Tower and zombie numbers, starting gold and lives, the four difficulties |
 | `src/mapgen.js` | Turns a level into a map and grows its terrain from the seed |
 | `src/game.js` | The rules: waves, movement, shooting, gold. No drawing |
@@ -32,8 +32,9 @@ A tower with `roof: true` in `src/config.js` only fits on the farmhouse roof, wh
 ## Difficulty
 
 The player picks Easy, Medium, Hard or Nightmare when the game opens. `DIFFICULTIES` in
-`src/config.js` sets the price of placing towers, zombie health and the share of extra zombies.
-Medium plays the level file exactly as written. Extra zombies are rounded down per wave.
+`src/config.js` sets how many waves are played (6, 11, 16 or 21), the price of placing
+towers, zombie health, zombie speed and the share of extra zombies. A boss comes at waves 6, 11, 16
+and 21, so every game ends on one. Medium plays the level file's numbers exactly as written. Extra zombies are rounded down per wave.
 
 ## Keys
 

@@ -18,7 +18,7 @@ export class Game {
   constructor(level, difficulty = 'medium') {
     this.difficulty = DIFFICULTIES[difficulty];
     this.map = generateMap(level);
-    this.waves = level.waves.map(w => enlarge(w, this.difficulty.extra));
+    this.waves = level.waves.slice(0, this.difficulty.waves).map(w => enlarge(w, this.difficulty.extra));
     this.gold = START_GOLD;
     this.lives = START_LIVES;
     this.wave = 0; // how many waves have been started
@@ -26,6 +26,8 @@ export class Game {
     this.breakLeft = 0;
     this.time = 0;
     this.kills = 0;
+    this.earned = 0; // bounties and bonuses, not the starting gold or money back from sales
+    this.placed = 0; // towers built
     this.enemies = [];
     this.towers = new Map(); // spot id -> tower
     this.shells = [];
@@ -42,9 +44,14 @@ export class Game {
 
   emit(type, data) { this.events.push({ type, ...data }); }
 
+  earn(amount) {
+    this.gold += amount;
+    this.earned += amount;
+  }
+
   startWave() {
     if (!this.canStartWave) return false;
-    this.gold += this.earlyBonus;
+    this.earn(this.earlyBonus);
     const wave = this.waves[this.wave++];
     this.queue = wave.groups
       .flatMap(g => Array.from({ length: g.count }, (_, i) => ({ type: g.type, hp: (wave.toughness ?? 1) * this.difficulty.health, at: this.time + (g.delay || 0) + i * g.gap })))
@@ -69,6 +76,7 @@ export class Game {
     const tower = { spotId, type, level: 0, spent: cost, x: spot.x, y: spot.y, angle: -Math.PI / 2, cooldown: 0, recoil: 0 };
     if (type === 'drone') tower.drone = { x: spot.x, y: spot.y, vx: 0, vy: 0, angle: -Math.PI / 2, target: null, flying: false };
     this.towers.set(spotId, tower);
+    this.placed++;
     this.emit('build', { x: spot.x, y: spot.y });
     return true;
   }
@@ -94,7 +102,7 @@ export class Game {
 
   spawn(type, d = 0, toughness = 1) {
     const hp = ENEMIES[type].hp * toughness;
-    const e = { id: this.nextId++, type, ...ENEMIES[type], hp, maxHp: hp, toughness, d, slow: 1, slowLeft: 0, hurt: 0 };
+    const e = { id: this.nextId++, type, ...ENEMIES[type], hp, maxHp: hp, toughness, speed: ENEMIES[type].speed * this.difficulty.speed, d, slow: 1, slowLeft: 0, hurt: 0 };
     e.summonIn = e.summon?.every;
     Object.assign(e, this.map.route.at(d));
     this.enemies.push(e);
@@ -231,7 +239,7 @@ export class Game {
     e.hurt = 0.1;
     if (e.hp > 0) return;
     e.gone = true;
-    this.gold += e.bounty;
+    this.earn(e.bounty);
     this.kills++;
     this.emit('kill', { x: e.x, y: e.y, enemy: e.type, bounty: e.bounty, radius: e.radius });
   }
@@ -243,7 +251,7 @@ export class Game {
       return;
     }
     const bonus = 25 + this.wave * 10;
-    this.gold += bonus;
+    this.earn(bonus);
     this.phase = 'break';
     this.breakLeft = BREAK_SECONDS;
     this.emit('clear', { bonus });

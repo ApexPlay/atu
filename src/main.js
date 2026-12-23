@@ -2,7 +2,7 @@
 import level from '../levels/level1.js';
 import { Game } from './game.js';
 import { Renderer, drawTower } from './render.js';
-import { TOWERS, ENEMIES, DIFFICULTIES } from './config.js';
+import { TOWERS, ENEMIES, DIFFICULTIES, START_LIVES } from './config.js';
 import * as sound from './sound.js';
 
 const $ = id => document.getElementById(id);
@@ -143,10 +143,12 @@ for (const [id, d] of Object.entries(DIFFICULTIES)) {
   b.dataset.level = id;
   name.textContent = d.name;
   note.textContent = [
+    `${d.waves} waves`,
     percent(d.cost, 'pricier towers', 'cheaper towers'),
     percent(d.health, 'more zombie health', 'less zombie health'),
+    percent(d.speed, 'faster zombies', 'slower zombies'),
     d.extra ? `${d.extra}% more zombies` : null,
-  ].filter(Boolean).join(', ') || 'Standard prices and zombies';
+  ].filter(Boolean).join(', ') + (id === 'medium' ? ', standard prices and zombies' : '');
   b.append(name, note);
   b.onclick = () => choose(id);
   $('levels').append(b);
@@ -242,9 +244,21 @@ function handle(e) {
   if (e.type === 'won' || e.type === 'lost') {
     const won = e.type === 'won';
     text('endTitle', won ? 'The farm still stands' : 'The farm has fallen');
-    text('endText', won
-      ? `All ${game.waves.length} waves beaten on ${game.difficulty.name} with ${game.lives} lives left and ${game.kills} zombies put back in the ground.`
-      : `You reached wave ${game.wave} of ${game.waves.length} on ${game.difficulty.name} and stopped ${game.kills} zombies.`);
+    text('endText', won ? `You beat ${game.difficulty.name}.` : `You lost on ${game.difficulty.name}.`);
+    const seconds = Math.round(game.time);
+    $('endList').replaceChildren(...[
+      ['Gold Earned', game.earned],
+      ['Enemies Killed', game.kills],
+      ['Waves Beaten', `${won ? game.wave : game.wave - 1} of ${game.waves.length}`],
+      ['Lives Left', `${game.lives} of ${START_LIVES}`],
+      ['Towers Placed', game.placed],
+      ['Time', `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`],
+    ].map(([name, value]) => {
+      const li = document.createElement('li'), b = document.createElement('b');
+      b.textContent = value;
+      li.append(`${name}: `, b);
+      return li;
+    }));
     $('banner').classList.remove('show');
     $('end').hidden = false;
     $('again').focus();

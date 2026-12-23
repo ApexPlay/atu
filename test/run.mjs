@@ -11,46 +11,52 @@ assert.notDeepEqual(a.tiles, generateMap({ ...level, seed: 5 }).tiles, 'another 
 for (const [c, r] of level.spots) assert.equal(a.get(c, r), SPOT);
 assert.ok(a.tiles.includes(FLAT) && a.tiles.includes(PATH));
 assert.throws(() => generateMap({ ...level, spots: [[6, 5]] }), /not on free land/);
-assert.equal(level.waves.length, 6);
-assert.deepEqual(level.waves.map(w => !!w.boss), [false, false, false, false, false, true]);
+assert.equal(level.waves.length, 21);
+assert.deepEqual(level.waves.flatMap((w, i) => (w.boss ? [i + 1] : [])), [6, 11, 16, 21]);
+assert.ok(level.waves.every(w => !!w.boss === w.groups.some(g => g.type === 'boss')));
+assert.deepEqual(Object.values(DIFFICULTIES).map(d => d.waves), [6, 11, 16, 21]);
 
-// `plan` lists [spot, type] in build order; once all are built, the bot upgrades in the same order.
+// A plan is a shopping list: [spot, type] builds, [spot] upgrades. The bot buys in order as gold allows.
 function play(plan, difficulty) {
-  const g = new Game(level, difficulty), log = [];
-  for (let i = 0; i < 60 * 60 * 20 && !g.over; i++) {
-    if (i % 30 === 0) {
-      const next = plan.find(([s]) => !g.towers.has(s));
-      if (next) g.build(...next);
-      else for (const level of [0, 1]) {
-        const t = plan.map(([s]) => g.towers.get(s)).find(t => t.level === level);
-        if (t) { g.upgrade(t.spotId); break; }
+  const g = new Game(level, difficulty), todo = [...plan];
+  for (let i = 0; i < 30 * 60 * 40 && !g.over; i++) {
+    if (i % 15 === 0) {
+      for (let tries = 0; todo.length && tries < 40; tries++) {
+        const [spot, type] = todo[0], tower = g.towers.get(spot);
+        if (!type && !tower) todo.push(todo.shift()); // not built yet, so upgrade it later
+        else if (tower?.level === 2 || (type ? g.build(spot, type) : g.upgrade(spot))) todo.shift();
+        else break;
       }
       if (g.phase === 'ready') g.startWave();
     }
-    g.update(1 / 60);
-    for (const e of g.events.splice(0)) if (e.type === 'clear') log.push(`w${g.wave}:${g.lives}♥ ${g.gold}g`);
+    g.update(1 / 30);
+    g.events.length = 0;
   }
   assert.ok(g.over, 'the game ends');
-  return { phase: g.phase, wave: g.wave, lives: g.lives, kills: g.kills, minutes: +(g.time / 60).toFixed(1), log: log.join(' ') };
+  return { phase: g.phase, wave: g.wave, lives: g.lives, kills: g.kills, earned: g.earned, minutes: +(g.time / 60).toFixed(1) };
 }
-const mix = [[3, 'gunner'], [1, 'gunner'], [5, 'mortar'], [6, 'tar'], [8, 'gunner'], [9, 'mortar'], [2, 'gunner']];
-const results = {
-  nothing: play([]),
-  oneGunner: play([[3, 'gunner']]),
-  fourGunners: play([[3, 'gunner'], [1, 'gunner'], [5, 'gunner'], [6, 'gunner']]),
-  gunnersOnly: play(mix.map(([s]) => [s, 'gunner'])),
-  mortarsOnly: play(mix.map(([s]) => [s, 'mortar'])),
-  mix: play(mix),
-};
+
+const GOOD = [
+  [8, 'gunner'], [0, 'gunner'], [1, 'tar'], [7, 'gunner'], [1], [8], [9, 'gunner'], [9], [7], [0], [8], [1], [9],
+  [12, 'drone'], [12], [7], [0], [6, 'mortar'], [12], [3, 'gunner'], [4, 'gunner'], [5, 'tar'], [13], [2, 'mortar'],
+  [13, 'drone'], [10, 'tar'], [11, 'mortar'], [13], [2], [2], [5], [5], [6], [6], [11], [11], [4], [4], [10], [10], [3], [3],
+];
+const results = {};
+for (const id of Object.keys(DIFFICULTIES)) {
+  results[`${id}, good plan`] = play(GOOD, id);
+  results[`${id}, four gunners`] = play([[3, 'gunner'], [1, 'gunner'], [5, 'gunner'], [6, 'gunner'], [3], [1], [5], [6], [3], [1], [5], [6]], id);
+  assert.equal(results[`${id}, good plan`].phase, 'won', `${id} can be won`);
+  assert.equal(play([], id).phase, 'lost');
+}
 console.table(results);
-assert.equal(results.nothing.phase, 'lost');
-assert.equal(results.oneGunner.phase, 'lost');
-assert.equal(results.mix.phase, 'won', 'a sensible mixed defence wins');
+for (const id of ['medium', 'hard', 'nightmare']) assert.equal(results[`${id}, four gunners`].phase, 'lost');
 
 // Difficulty
 const count = w => w.groups.reduce((n, g) => n + g.count, 0);
 for (const [id, d] of Object.entries(DIFFICULTIES)) {
   const g = new Game(level, id);
+  assert.equal(g.waves.length, d.waves);
+  assert.ok(g.waves.at(-1).boss, `${id} ends on a boss`);
   g.waves.forEach((w, i) => {
     assert.equal(count(w), Math.floor(count(level.waves[i]) * (100 + d.extra) / 100), `${id} wave ${i + 1} size`);
     assert.equal(w.groups.filter(x => x.type === 'boss').length, w.boss ? 1 : 0);
@@ -60,17 +66,9 @@ for (const [id, d] of Object.entries(DIFFICULTIES)) {
   assert.equal(g.gold, 160 - Math.round(60 * d.cost));
   g.startWave(); g.update(1 / 60);
   assert.equal(g.enemies[0].maxHp, 42 * d.health);
+  assert.equal(g.enemies[0].speed, 44 * d.speed);
 }
 assert.equal(count(enlarge({ groups: [{ type: 'walker', count: 8 }] }, 10)), 8, 'rounds down');
-const wide = [...mix, [0, 'tar'], [10, 'gunner'], [4, 'gunner'], [7, 'mortar'], [11, 'gunner']];
-const guns = [3, 5, 1, 6, 8, 2, 9, 0, 10, 4, 7, 11].map(s => [s, 'gunner']);
-const byLevel = {};
-for (const id of Object.keys(DIFFICULTIES)) for (const [n, p] of Object.entries({ four: guns.slice(0, 4), mix, wide, guns, guns8: guns.slice(0, 8) })) {
-  const r = play(p, id);
-  byLevel[`${id} ${n}`] = { phase: r.phase, wave: r.wave, lives: r.lives, log: r.log };
-}
-console.table(byLevel);
-
 // Drone pads
 {
   const g = new Game(level), roof = g.map.spots.filter(s => s.roof).map(s => s.id);
@@ -102,6 +100,16 @@ console.table(byLevel);
     if (near) reached++; else if (reached) lost++;
   }
   assert.ok(reached > 200 && lost === 0, 'once it catches a runner, the drone never falls behind');
+}
+
+// What counts as gold earned
+{
+  const g = new Game(level);
+  g.build(0, 'gunner'); g.sell(0);
+  assert.equal(g.earned, 0, 'selling is not earning');
+  assert.equal(g.placed, 1);
+  g.spawn('walker'); g.hit(g.enemies[0], 1e6);
+  assert.equal(g.earned, 7);
 }
 
 const g = new Game(level);
