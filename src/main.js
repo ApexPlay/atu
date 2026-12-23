@@ -51,8 +51,8 @@ function choose(nodeId, id) {
 }
 
 function fit() {
-  const b = $('stage').getBoundingClientRect();
-  renderer.resize(b.width, b.height);
+  const { clientWidth, clientHeight } = $('stage'); // without the home screen's top border
+  renderer.resize(clientWidth, clientHeight);
 }
 
 function banner(text, big) {
@@ -86,6 +86,8 @@ function describe(stats) {
   const bits = [`${stats.damage} damage`, `${+stats.rate.toFixed(2)} shots/s`, `${stats.leash ?? stats.range} range`];
   if (stats.fly && !stats.leash) bits.push('flies anywhere');
   if (stats.pierce) bits.push('pierces a line');
+  if (stats.chill) bits.push(`slows all by ${Math.round((1 - stats.chill) * 100)}%`);
+  if (stats.ramp) bits.push(`heats up to ${stats.ramp}x`);
   if (stats.stun) bits.push(`stuns for ${stats.stun}s`);
   if (stats.arc) bits.push('burns a whole cone');
   if (stats.chain) bits.push(`jumps to ${stats.chain} zombies`);

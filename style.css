@@ -41,7 +41,7 @@ dd { font-weight: 700; font-size: 25px; font-variant-numeric: tabular-nums; whit
 #lives { color: #ff8d7a; }
 nav { display: flex; gap: 8px; }
 
-#stage { flex: 1; min-height: 0; position: relative; display: grid; place-items: center; overflow: hidden; }
+#stage { flex: 1; min-height: 0; position: relative; display: grid; place-items: center; overflow: hidden; overflow: clip; }
 #map { display: block; touch-action: manipulation; }
 #banner {
   position: absolute; top: 18%; left: 50%; transform: translate(-50%, -8px); opacity: 0; pointer-events: none;

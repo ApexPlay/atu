@@ -308,7 +308,7 @@ const store = new Map(); // stands in for the browser's storage
   for (const type of Object.keys(TOWERS)) {
     if (TOWERS[type].site !== 'ground') continue;
     const k = new Game(level, 'medium', [], [type]);
-    k.gold = 999;
+    k.gold = 9999;
     for (const spot of [1, 3, 6]) assert.ok(k.build(spot, type), `${type} builds`);
     k.startWave();
     let harvests = 0;

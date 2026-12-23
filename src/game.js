@@ -13,6 +13,11 @@ function towerLevels(b) {
     crow: {},
     ballista: {},
     bell: {},
+    gatling: {},
+    frost: {},
+    sunlance: {},
+    railgun: {},
+    howitzer: {},
     gunner: { damage: b.gunnerDamageRate, range: b.gunnerRangeRate },
     mortar: { damage: b.mortarDamageRate, splash: b.mortarSplashRate },
     tar: { slowTime: b.tarTimeRate, splash: b.tarSplashRate },
@@ -358,7 +363,7 @@ export class Game {
       if (!e.gone && Math.hypot(e.x - t.x, e.y - t.y) <= s.range && (!target || e.d > target.d)) target = e;
     }
     if (!target) { t.cooldown = Math.max(0, t.cooldown); return; }
-    const flight = t.type === 'mortar' ? 0.7 : t.type === 'tar' ? 0.4 : 0; // only these two lob something
+    const flight = { mortar: 0.7, tar: 0.4, howitzer: 1.1 }[t.type] ?? 0; // only these lob something
     const aim = flight ? this.map.route.at(target.d + this.pace(target) * flight) : target;
     t.angle = Math.atan2(aim.y - t.y, aim.x - t.x);
     if (t.cooldown > 0) return;
@@ -370,9 +375,9 @@ export class Game {
         const off = Math.atan2(e.y - t.y, e.x - t.x) - t.angle;
         if (!e.gone && Math.hypot(e.x - t.x, e.y - t.y) <= s.range + e.radius && Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) <= s.arc) this.hit(e, s.damage);
       }
-    } else if (t.type === 'ballista') {
+    } else if (s.pierce) {
       const dx = Math.cos(t.angle), dy = Math.sin(t.angle);
-      this.emit('bolt', { x: t.x, y: t.y, angle: t.angle, r: s.range });
+      this.emit(t.type === 'railgun' ? 'rail' : 'bolt', { x: t.x, y: t.y, angle: t.angle, r: s.range });
       for (const e of this.enemies) {
         const along = (e.x - t.x) * dx + (e.y - t.y) * dy, off = Math.abs((e.y - t.y) * dx - (e.x - t.x) * dy);
         if (!e.gone && along >= 0 && along <= s.range + e.radius && off <= e.radius + 6) this.hit(e, s.damage);
@@ -384,6 +389,20 @@ export class Game {
         e.stun = Math.max(e.stun, s.stun * (e.type === 'boss' ? 1 : e.slowResist ?? 1)); // a boss half stops instead, see pace
         this.hit(e, s.damage);
       }
+    } else if (t.type === 'frost') {
+      this.emit('chill', { x: t.x, y: t.y, r: s.range });
+      for (const e of this.enemies) {
+        if (e.gone || Math.hypot(e.x - t.x, e.y - t.y) > s.range + e.radius) continue;
+        e.slow = Math.min(e.slow, 1 - (1 - s.chill) * (e.slowResist ?? 1));
+        e.slowLeft = Math.max(e.slowLeft, s.slowTime);
+        this.hit(e, s.damage);
+      }
+    } else if (t.type === 'sunlance') {
+      // the beam starts cold on every new zombie
+      if (t.held !== target) Object.assign(t, { held: target, since: this.time });
+      const heat = 1 + (s.ramp - 1) * Math.min(1, (this.time - t.since) / s.warm);
+      this.emit('beam', { x: t.x, y: t.y, x1: target.x, y1: target.y, heat: (heat - 1) / (s.ramp - 1) });
+      this.hit(target, s.damage * heat);
     } else if (t.type === 'tesla') {
       const struck = [target];
       while (struck.length < s.chain) {
@@ -410,7 +429,7 @@ export class Game {
       s.x = s.x0 + (s.x1 - s.x0) * s.t;
       s.y = s.y0 + (s.y1 - s.y0) * s.t;
       if (s.t < 1) continue;
-      this.emit(s.type === 'mortar' ? 'blast' : 'tar', { x: s.x, y: s.y, r: s.stats.splash });
+      this.emit(s.type === 'tar' ? 'tar' : 'blast', { x: s.x, y: s.y, r: s.stats.splash });
       for (const e of this.enemies) {
         if (e.gone || Math.hypot(e.x - s.x, e.y - s.y) > s.stats.splash + e.radius * 0.5) continue;
         if (s.stats.slow) {

@@ -48,7 +48,7 @@ crystals is paid for the first win only.
 
 ## Towers to buy
 
-A tower in `src/config.js` with a `price` is bought once on the Towers tab, for crystals. Only equipped towers go into a game: four slots are open and a fifth is bought with crystals (`TOWER_SLOTS`).
+A tower in `src/config.js` with a `price` is bought once on the Towers tab, for crystals. Only equipped towers go into a game: four slots are open and a fifth is bought with crystals (`TOWER_SLOTS`). The five dearest (Gatling gun to Howitzer) are meant for late in the game.
 
 ## Upgrades and boosts
 
