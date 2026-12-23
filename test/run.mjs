@@ -33,7 +33,7 @@ function play(plan, difficulty) {
     g.events.length = 0;
   }
   assert.ok(g.over, 'the game ends');
-  return { phase: g.phase, wave: g.wave, lives: g.lives, kills: g.kills, earned: g.earned, minutes: +(g.time / 60).toFixed(1) };
+  return { phase: g.phase, wave: g.wave, lives: g.lives, kills: g.kills, earned: g.earned, crystals: g.crystals, minutes: +(g.time / 60).toFixed(1) };
 }
 
 const GOOD = [
@@ -69,6 +69,15 @@ for (const [id, d] of Object.entries(DIFFICULTIES)) {
   assert.equal(g.enemies[0].speed, 44 * d.speed);
 }
 assert.equal(count(enlarge({ groups: [{ type: 'walker', count: 8 }] }, 10)), 8, 'rounds down');
+// Crystals
+{
+  const best = Object.values(DIFFICULTIES).map(d => d.waves * d.crystals + d.winCrystals);
+  assert.deepEqual(best, [11, 37, 83, 185]);
+  for (const id of Object.keys(DIFFICULTIES)) assert.equal(results[`${id}, good plan`].crystals, best.shift());
+  const lost = results['hard, four gunners'];
+  assert.equal(lost.crystals, (lost.wave - 1) * 3, 'a loss still pays for the waves beaten');
+}
+
 // Gold mines
 {
   const g = new Game(level), gold = g.map.spots.filter(s => s.site === 'gold');

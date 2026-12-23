@@ -15,6 +15,7 @@ It is made to be served from GitHub Pages at `apexplay.github.io/atu`; all paths
 | `src/mapgen.js` | Turns a level into a map and grows its terrain from the seed |
 | `src/game.js` | The rules: waves, movement, shooting, gold. No drawing |
 | `src/render.js` | All the drawing |
+| `src/save.js` | The crystals a player keeps, stored in their browser |
 | `src/sound.js` | Synthesised sound effects |
 | `src/main.js` | Buttons, keys and the game loop |
 
@@ -23,6 +24,11 @@ It is made to be served from GitHub Pages at `apexplay.github.io/atu`; all paths
 - Change `seed` for different terrain around the same path and spots.
 - `path` legs must be straight. `spots` must be on free land; the game reports an error if one is not.
 - For a new level, copy `levels/level1.js` and import it in `src/main.js`.
+
+## Crystals
+
+Every wave beaten pays `crystals` for the chosen difficulty, and winning adds `winCrystals`. Both are
+in `DIFFICULTIES`. They are saved as each wave ends, win or lose.
 
 ## Gold mines
 

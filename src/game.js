@@ -28,6 +28,7 @@ export class Game {
     this.kills = 0;
     this.earned = 0; // bounties and bonuses, not the starting gold or money back from sales
     this.placed = 0; // towers built
+    this.crystals = 0; // earned in this game, kept by the player whether they win or lose
     this.enemies = [];
     this.towers = new Map(); // spot id -> tower
     this.shells = [];
@@ -262,7 +263,11 @@ export class Game {
 
   endWave() {
     this.payMines();
-    if (this.wave === this.waves.length) {
+    const won = this.wave === this.waves.length;
+    const crystals = this.difficulty.crystals + (won ? this.difficulty.winCrystals : 0);
+    this.crystals += crystals;
+    this.emit('crystals', { amount: crystals });
+    if (won) {
       this.phase = 'won';
       this.emit('won');
       return;
@@ -271,6 +276,6 @@ export class Game {
     this.earn(bonus);
     this.phase = 'break';
     this.breakLeft = BREAK_SECONDS;
-    this.emit('clear', { bonus });
+    this.emit('clear', { bonus, crystals });
   }
 }

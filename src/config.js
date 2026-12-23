@@ -9,11 +9,12 @@ export const EARLY_GOLD_PER_SECOND = 1; // reward for sending the next wave earl
 
 // `waves` is how many of the level's waves are played. `cost` multiplies the price of placing a tower (upgrades keep their price), `health` multiplies
 // zombie health, `speed` multiplies how fast zombies walk, and `extra` is the percentage of additional zombies in each wave, rounded down.
+// `crystals` is earned for each wave beaten, and `winCrystals` once more for beating the last one.
 export const DIFFICULTIES = {
-  easy: { name: 'Easy', waves: 6, cost: 0.8, health: 0.75, speed: 0.9, extra: 0 },
-  medium: { name: 'Medium', waves: 11, cost: 1, health: 1, speed: 1, extra: 0 },
-  hard: { name: 'Hard', waves: 16, cost: 1.15, health: 1.1, speed: 1.05, extra: 10 },
-  nightmare: { name: 'Nightmare', waves: 21, cost: 1.3, health: 1.15, speed: 1.1, extra: 20 },
+  easy: { name: 'Easy', waves: 6, cost: 0.8, health: 0.75, speed: 0.9, extra: 0, crystals: 1, winCrystals: 5 },
+  medium: { name: 'Medium', waves: 11, cost: 1, health: 1, speed: 1, extra: 0, crystals: 2, winCrystals: 15 },
+  hard: { name: 'Hard', waves: 16, cost: 1.15, health: 1.1, speed: 1.05, extra: 10, crystals: 3, winCrystals: 35 },
+  nightmare: { name: 'Nightmare', waves: 21, cost: 1.3, health: 1.15, speed: 1.1, extra: 20, crystals: 5, winCrystals: 80 },
 };
 
 // `site` is where a tower fits: 'ground' (the paved spots), 'roof' or 'gold' (the gold patches).

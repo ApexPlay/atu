@@ -4,6 +4,7 @@ import { Game } from './game.js';
 import { Renderer, drawTower } from './render.js';
 import { TOWERS, ENEMIES, DIFFICULTIES, START_LIVES } from './config.js';
 import * as sound from './sound.js';
+import * as save from './save.js';
 
 const $ = id => document.getElementById(id);
 const STEP = 1 / 60;
@@ -26,6 +27,7 @@ function newGame() {
 // The map shows behind the question, but nothing else can be used until it is answered.
 function askDifficulty() {
   newGame();
+  text('total', save.crystals());
   setChoosing(true);
   $('levels').querySelector(`[data-level=${difficulty}]`).focus();
 }
@@ -158,7 +160,10 @@ for (const [id, d] of Object.entries(DIFFICULTIES)) {
     percent(d.speed, 'faster zombies', 'slower zombies'),
     d.extra ? `${d.extra}% more zombies` : null,
   ].filter(Boolean).join(', ') + (id === 'medium' ? ', standard prices and zombies' : '');
-  b.append(name, note);
+  const reward = document.createElement('small');
+  reward.className = 'reward';
+  reward.textContent = `${d.crystals} crystal${d.crystals > 1 ? 's' : ''} per wave, ${d.winCrystals} more for winning`;
+  b.append(name, note, reward);
   b.onclick = () => choose(id);
   $('levels').append(b);
 }
@@ -248,7 +253,8 @@ function handle(e) {
   renderer.note(e);
   sound.play(e);
   if (e.type === 'wave') banner(e.boss ? `Boss wave: ${ENEMIES.boss.name}` : `Wave ${e.number}`, e.boss);
-  if (e.type === 'clear') banner(`Wave cleared, +${e.bonus} gold`);
+  if (e.type === 'crystals') save.addCrystals(e.amount); // banked at once, so closing the page loses nothing
+  if (e.type === 'clear') banner(`Wave cleared: +${e.bonus} gold, +${e.crystals} crystal${e.crystals > 1 ? 's' : ''}`);
   if (e.type === 'leak') { $('livesBox').classList.remove('hit'); void $('livesBox').offsetWidth; $('livesBox').classList.add('hit'); }
   if (e.type === 'won' || e.type === 'lost') {
     const won = e.type === 'won';
@@ -261,6 +267,8 @@ function handle(e) {
       ['Waves Beaten', `${won ? game.wave : game.wave - 1} of ${game.waves.length}`],
       ['Lives Left', `${game.lives} of ${START_LIVES}`],
       ['Towers Placed', game.placed],
+      ['Crystals Earned', won ? `${game.crystals} (${game.difficulty.winCrystals} for winning)` : game.crystals],
+      ['Total Crystals', save.crystals()],
       ['Time', `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`],
     ].map(([name, value]) => {
       const li = document.createElement('li'), b = document.createElement('b');
