@@ -4,26 +4,26 @@
 // owned first. `gives` is read by bonuses() below. Numbers ending up in *Rate multiply together,
 // the others add up.
 export const UPGRADES = {
-  doors: { name: 'Strong doors', text: '5 more lives', cost: 8, at: [17, 1], needs: [], icon: 'heart', gives: { lives: 5 } },
-  walls: { name: 'Thick walls', text: '5 more lives', cost: 24, at: [8.5, 2], needs: ['doors'], icon: 'heart', gives: { lives: 5 } },
-  gate: { name: 'Iron gate', text: '10 more lives', cost: 55, at: [8.5, 3], needs: ['walls'], icon: 'heart', gives: { lives: 10 } },
-  sticky: { name: 'Sticky tar', text: 'Tar slows zombies for 30% longer', cost: 20, at: [25.5, 2], needs: ['doors'], icon: 'drop', gives: { tarTimeRate: 1.3 } },
-  deep: { name: 'Deep tar', text: 'Tar covers 20% more ground', cost: 45, at: [25.5, 3], needs: ['sticky'], icon: 'drop', gives: { tarSplashRate: 1.2 } },
-  chill: { name: 'Grave chill', text: 'All zombies walk 4% slower', cost: 90, at: [17, 4], needs: ['gate', 'deep'], icon: 'clock', gives: { zombieSpeedRate: 0.96 } },
+  doors: { name: 'Strong doors', text: '4 more lives', cost: 8, at: [17, 1], needs: [], icon: 'heart', gives: { lives: 4 } },
+  walls: { name: 'Thick walls', text: '4 more lives', cost: 24, at: [8.5, 2], needs: ['doors'], icon: 'heart', gives: { lives: 4 } },
+  gate: { name: 'Iron gate', text: '8 more lives', cost: 55, at: [8.5, 3], needs: ['walls'], icon: 'heart', gives: { lives: 8 } },
+  sticky: { name: 'Sticky tar', text: 'Tar slows zombies for 20% longer', cost: 20, at: [25.5, 2], needs: ['doors'], icon: 'drop', gives: { tarTimeRate: 1.2 } },
+  deep: { name: 'Deep tar', text: 'Tar covers 15% more ground', cost: 45, at: [25.5, 3], needs: ['sticky'], icon: 'drop', gives: { tarSplashRate: 1.15 } },
+  chill: { name: 'Grave chill', text: 'All zombies walk 3% slower', cost: 90, at: [17, 4], needs: ['gate', 'deep'], icon: 'clock', gives: { zombieSpeedRate: 0.97 } },
 
-  aim: { name: 'Steady aim', text: 'Gunners do 10% more damage', cost: 10, at: [50, 1], needs: [], icon: 'aim', gives: { gunnerDamageRate: 1.1 } },
-  shells: { name: 'Big shells', text: 'Mortar blasts are 15% wider', cost: 22, at: [41.5, 2], needs: ['aim'], icon: 'shell', gives: { mortarSplashRate: 1.15 } },
-  heavy: { name: 'Heavy shells', text: 'Mortars do 20% more damage', cost: 45, at: [41.5, 3], needs: ['shells'], icon: 'shell', gives: { mortarDamageRate: 1.2 } },
-  sights: { name: 'Long sights', text: 'Gunners reach 10% further', cost: 28, at: [58.5, 2], needs: ['aim'], icon: 'aim', gives: { gunnerRangeRate: 1.1 } },
-  drones: { name: 'Drone guns', text: 'Drones do 20% more damage', cost: 50, at: [58.5, 3], needs: ['sights'], icon: 'drone', gives: { droneDamageRate: 1.2 } },
-  crew: { name: 'Veteran crew', text: 'All towers do 10% more damage', cost: 110, at: [50, 4], needs: ['heavy', 'drones'], icon: 'star', gives: { damageRate: 1.1 } },
+  aim: { name: 'Steady aim', text: 'Gunners do 7% more damage', cost: 10, at: [50, 1], needs: [], icon: 'aim', gives: { gunnerDamageRate: 1.07 } },
+  shells: { name: 'Big shells', text: 'Mortar blasts are 10% wider', cost: 22, at: [41.5, 2], needs: ['aim'], icon: 'shell', gives: { mortarSplashRate: 1.1 } },
+  heavy: { name: 'Heavy shells', text: 'Mortars do 15% more damage', cost: 45, at: [41.5, 3], needs: ['shells'], icon: 'shell', gives: { mortarDamageRate: 1.15 } },
+  sights: { name: 'Long sights', text: 'Gunners reach 7% further', cost: 28, at: [58.5, 2], needs: ['aim'], icon: 'aim', gives: { gunnerRangeRate: 1.07 } },
+  drones: { name: 'Drone guns', text: 'Drones do 5% more damage', cost: 50, at: [58.5, 3], needs: ['sights'], icon: 'drone', gives: { droneDamageRate: 1.05 } },
+  crew: { name: 'Veteran crew', text: 'All towers do 7% more damage', cost: 110, at: [50, 4], needs: ['heavy', 'drones'], icon: 'star', gives: { damageRate: 1.07 } },
 
-  savings: { name: 'Savings', text: 'Start with 25 more gold', cost: 8, at: [83, 1], needs: [], icon: 'coin', gives: { gold: 25 } },
-  haggle: { name: 'Haggling', text: 'Placing towers costs 5% less', cost: 26, at: [74.5, 2], needs: ['savings'], icon: 'coin', gives: { placeRate: 0.95 } },
-  nest: { name: 'Nest egg', text: 'Start with 50 more gold', cost: 45, at: [74.5, 3], needs: ['haggle'], icon: 'coin', gives: { gold: 50 } },
-  veins: { name: 'Rich veins', text: 'Gold mines pay 20% more', cost: 24, at: [91.5, 2], needs: ['savings'], icon: 'pick', gives: { mineRate: 1.2 } },
+  savings: { name: 'Savings', text: 'Start with 20 more gold', cost: 8, at: [83, 1], needs: [], icon: 'coin', gives: { gold: 20 } },
+  haggle: { name: 'Haggling', text: 'Placing towers costs 4% less', cost: 26, at: [74.5, 2], needs: ['savings'], icon: 'coin', gives: { placeRate: 0.96 } },
+  nest: { name: 'Nest egg', text: 'Start with 35 more gold', cost: 45, at: [74.5, 3], needs: ['haggle'], icon: 'coin', gives: { gold: 35 } },
+  veins: { name: 'Rich veins', text: 'Gold mines pay 15% more', cost: 24, at: [91.5, 2], needs: ['savings'], icon: 'pick', gives: { mineRate: 1.15 } },
   eye: { name: 'Crystal eye', text: '1 more crystal for every wave beaten', cost: 60, at: [91.5, 3], needs: ['veins'], icon: 'crystal', gives: { crystals: 1 } },
-  smith: { name: 'Master smith', text: 'Upgrading towers costs 10% less', cost: 90, at: [83, 4], needs: ['nest', 'eye'], icon: 'star', gives: { upgradeRate: 0.9 } },
+  smith: { name: 'Master smith', text: 'Upgrading towers costs 7% less', cost: 90, at: [83, 4], needs: ['nest', 'eye'], icon: 'star', gives: { upgradeRate: 0.93 } },
 };
 
 // Boosts are used up. During a game, each kind can be used once per wave.

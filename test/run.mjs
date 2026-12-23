@@ -109,10 +109,10 @@ assert.equal(count(enlarge({ groups: [{ type: 'walker', count: 8 }] }, 10)), 8, 
     assert.notEqual(shape(g), shape(plain), `${id} does something`);
   }
   const g = new Game(level, 'medium', all);
-  assert.deepEqual([g.gold, g.lives, g.placeCost('gunner')], [235, 40, 57]);
-  assert.equal(g.levels.gunner[0].damage, 10.9); // 9 x 1.1 x 1.1
+  assert.deepEqual([g.gold, g.lives, g.placeCost('gunner')], [215, 36, 58]);
+  assert.equal(g.levels.gunner[0].damage, 10.3); // 9 x 1.07 x 1.07
   g.gold = 1000; g.build(0, 'gunner');
-  assert.equal(g.upgradeCost(g.towers.get(0)), 50); // 55 less 10%, rounded
+  assert.equal(g.upgradeCost(g.towers.get(0)), 51); // 55 less 7%, rounded
   const h = new Game(level, 'medium', all);
   h.spawn('boss', h.exit - 1); h.phase = 'wave'; h.update(0.2);
   assert.equal(h.phase, 'lost', 'extra lives do not survive the boss');
