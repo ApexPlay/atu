@@ -113,6 +113,7 @@ footer { display: grid; grid-template-columns: minmax(0, 1fr) 230px; gap: 10px 1
 body:not([data-home]) #homeBar, [data-home] #gameBar, [data-home] footer { display: none; }
 #homeBar { display: grid; grid-template-columns: 1fr auto 1fr; padding-bottom: 0; align-items: end; }
 #homeBar h1 { align-self: center; padding-bottom: 8px; }
+#version { font: 500 13px/1 "Barlow Condensed", "Arial Narrow", Arial, sans-serif; color: var(--dim); white-space: nowrap; }
 #tabs { display: flex; gap: 4px; }
 #tabs button { border-radius: 8px 8px 0 0; box-shadow: none; background: var(--panel); color: var(--dim); font-size: 20px; min-height: 48px; padding: 6px 24px; }
 #tabs button:hover { background: var(--raised); color: var(--bone); }

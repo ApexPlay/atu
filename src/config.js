@@ -1,6 +1,9 @@
 // All tunable numbers live here. Distances are in map units: one tile is TILE units.
 export const TILE = 48;
 
+// Shown beside the title on the home screen. Raise it with every change players can see.
+export const VERSION = '1.0';
+
 export const START_GOLD = 160;
 export const SELL_RATE = 0.7;
 // Price in gold of opening a locked slot, for one game. The difficulty's `cost` applies to it too.

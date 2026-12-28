@@ -1,5 +1,5 @@
 // The home screen: travel the level map, spend crystals on the skill tree, or stock up on boosts.
-import { DIFFICULTIES, TOWERS, TOWER_SLOTS } from './config.js';
+import { DIFFICULTIES, TOWERS, TOWER_SLOTS, VERSION } from './config.js';
 import { drawTower } from './render.js';
 import { UPGRADES, BOOSTS, unlocked, bonuses } from './progress.js';
 import { rng } from './mapgen.js';
@@ -262,6 +262,7 @@ function paintSpace() {
 }
 
 export function initHome(onPlay) {
+  $('version').textContent = `Version ${VERSION}`;
   buildDifficulties(onPlay);
   buildWorld(describeDifficulties);
   buildTree();
